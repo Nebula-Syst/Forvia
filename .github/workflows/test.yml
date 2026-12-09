@@ -40,8 +40,8 @@ jobs:
       - run: node scripts/check-locales.mjs
         working-directory: frontend
       # check-locales compares the packs to each other, so a key missing from ALL of them is
-      # invisible to it. This walks src/ instead. Report-only for now: there is a known
-      # backlog of untranslated demo-view strings to clear before it can fail the build.
+      # invisible to it. This walks src/ instead, and fails the build if any t('…') literal
+      # is defined in no locale pack (pass --report locally to list them without failing).
       - run: node scripts/check-source-strings.mjs
         working-directory: frontend
       # The fatigue model must never read higher after a rest day than before it.
