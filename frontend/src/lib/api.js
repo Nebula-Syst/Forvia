@@ -191,6 +191,8 @@ export const coachCreateInvite = boxId => api('/api/coach/box/invite', { method:
 export const coachRevokeInvite = (boxId, code) => api('/api/coach/box/invite/revoke', { method: 'POST', body: JSON.stringify({ boxId, code }) })
 export const boxJoin = code => api('/api/box/join', { method: 'POST', body: JSON.stringify({ code }) }).then(r => r.box)
 export const athleteBoxes = () => api('/api/athlete/boxes').then(r => r.boxes)
+export const athleteBoxInvites = () => api('/api/athlete/box-invites').then(r => r.invites)
+export const boxInviteDecline = code => api('/api/box/invite/decline', { method: 'POST', body: JSON.stringify({ code }) })
 export const coachAthleteWorkouts = (athleteId, days) => api('/api/coach/athlete/workouts?athleteId=' + encodeURIComponent(athleteId) + (days ? '&days=' + days : '')).then(r => r.workouts)
 export const coachAthleteProfile = (boxId, athleteId) => api('/api/coach/athlete/profile?' + (boxId ? 'boxId=' + encodeURIComponent(boxId) + '&' : '') + 'athleteId=' + encodeURIComponent(athleteId))
 export const boxImageUrl = boxId => '/api/box/image?boxId=' + encodeURIComponent(boxId)

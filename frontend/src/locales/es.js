@@ -1954,4 +1954,11 @@ export default {
   "Activate": "Activar",
   "Make permanent": "Hacer permanente",
   "Enter a positive number of months": "Introduce un número de meses positivo",
+  "Invitation sent to {0}": "Invitación enviada a {0}",
+  "Invitation declined": "Invitación rechazada",
+  "Box invitations": "Invitaciones a boxes",
+  "Your coach will see your workouts if you accept.": "Si aceptas, el coach podrá ver tus entrenos.",
+  "Accept": "Aceptar",
+  "Decline": "Rechazar",
+  "{0} invited you to {1} — open Box to answer": "{0} te ha invitado a {1} — abre Box para responder",
 }
