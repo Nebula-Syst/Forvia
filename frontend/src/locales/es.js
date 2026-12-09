@@ -793,7 +793,7 @@ export default {
   'Use this weekly schedule': 'Usar este horario semanal',
   'Replaces your current Mon–Sun assignments.': 'Reemplaza tu asignación actual de lun–dom.',
   'Added {0} routines to your plan': 'Se añadieron {0} rutinas a tu plan',
-  'this isn’t an Forvia plan file': 'esto no es un archivo de plan de Forvia',
+  'this isn’t a Forvia plan file': 'esto no es un archivo de plan de Forvia',
   'Shared routine': 'Rutina compartida',
   'Unknown exercise': 'Ejercicio desconocido',
   'Weekly Training Plan': 'Plan de entrenamiento semanal',
@@ -1954,4 +1954,9 @@ export default {
   "Activate": "Activar",
   "Make permanent": "Hacer permanente",
   "Enter a positive number of months": "Introduce un número de meses positivo",
+  "Loaded": "Cargado",
+  "Price": "Precio",
+  "Reach a {0}-day streak to unlock": "Alcanza una racha de {0} días para desbloquearlo",
+  "Reach level {0} to unlock": "Alcanza el nivel {0} para desbloquearlo",
+  "Starter routines loaded — Push, Pull & Legs": "Rutinas iniciales cargadas — Push, Pull y Piernas",
 }
