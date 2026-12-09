@@ -1956,7 +1956,7 @@ export default {
   "Enter a positive number of months": "Introduce un número de meses positivo",
   "Loaded": "Cargado",
   "Price": "Precio",
-  "Reach a {0}-day streak to unlock": "Alcanza una racha de {0} días para desbloquearlo",
-  "Reach level {0} to unlock": "Alcanza el nivel {0} para desbloquearlo",
+  "Reach a {0}-day streak to unlock": "Alcanza una racha de {0} días para desbloquearla",
+  "Reach level {0} to unlock": "Alcanza el nivel {0} para desbloquearla",
   "Starter routines loaded — Push, Pull & Legs": "Rutinas iniciales cargadas — Push, Pull y Piernas",
 }
