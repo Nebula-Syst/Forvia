@@ -978,6 +978,10 @@ const isCoachOfBox = (coachId, boxId) => {
   return !!box && box.coachId === coachId;
 };
 const isMemberOfBox = (userId, boxId) => db.boxMemberships.some(m => m.userId === userId && m.boxId === boxId);
+// A direct @username invite (POST /api/coach/box/member/add) still waiting on the athlete — NOT a
+// membership, so it grants the coach nothing until accepted through POST /api/box/join.
+const pendingDirectInvite = (userId, boxId) =>
+  db.boxInvites.find(i => i.boxId === boxId && i.targetUserId === userId && !i.revoked && !i.usedBy);
 // "Staff" — a coach's helpers for one specific box, added by @username search rather than the
 // manual coach-application review. Never implies coach:true, and never grants the box-admin
 // actions that stay owner-only.
@@ -2830,10 +2834,16 @@ const routes = {
     json(res, 200, { roster });
   },
 
-  // Adding a member directly by @username — same UserSearch picker as "add staff", for a coach
+  // Inviting a member directly by @username — same UserSearch picker as "add staff", for a coach
   // who already knows the person's handle rather than sharing the invite link. Owner-only, same
   // posture as the invite link itself (isStaffOfBox's own comment: inviting/removing members
   // stays owner-only even though staff can manage the day-to-day roster).
+  // This NEVER creates a membership by itself: a membership is what canViewAthlete (and the
+  // roster/profile/leaderboard routes) treat as "this coach may see my training history", so it
+  // has to be the athlete's own decision. Instead it mints a single-use boxInvites row addressed
+  // to that one account (targetUserId) — the athlete accepts it through the same POST
+  // /api/box/join every invite link already goes through, or declines it. Pre-existing
+  // memberships (from before this route asked for consent) are untouched.
 
 
   'POST /api/coach/box/member/add': async (req, res) => {
@@ -2844,9 +2854,46 @@ const routes = {
     const target = db.users.find(u => u.id === body.userId);
     if (!target || target.disabled) return json(res, 404, { error: 'user not found' });
     if (isMemberOfBox(target.id, boxId)) return json(res, 400, { error: 'already a member' });
-    db.boxMemberships.push({ id: crypto.randomBytes(8).toString('base64url'), boxId, userId: target.id, joined: new Date().toISOString() });
+    if (pendingDirectInvite(target.id, boxId)) return json(res, 400, { error: 'already invited' });
+    let code;
+    do { code = crypto.randomBytes(8).toString('hex').toUpperCase(); } while (db.boxInvites.some(i => i.code === code));
+    db.boxInvites.push({ code, boxId, createdBy: coach.id, created: new Date().toISOString(), targetUserId: target.id });
     saveDb();
-    audit(req, 'coach.box.member.add', { user: coach, msg: target.id });
+    audit(req, 'coach.box.member.invite', { user: coach, msg: target.id });
+    const box = db.boxes.find(b => b.id === boxId);
+    wsSend(target.id, { type: 'box:invited', boxTitle: box?.title || '', coachName: coach.name || '' });
+    notifyCorePush(target.id, { title: 'Box invitation', body: `${coach.name} invited you to join ${box?.title || 'their box'}` });
+    json(res, 200, { ok: true, pending: true });
+  },
+
+  // The athlete's side of a direct invite: what's waiting for an answer, and turning one down.
+  // Accepting is POST /api/box/join with the invite's code.
+
+
+  'GET /api/athlete/box-invites': async (req, res) => {
+    const me = readSession(req);
+    if (!me) return json(res, 401, { error: 'not signed in' });
+    const invites = db.boxInvites.filter(i => i.targetUserId === me.id && !i.revoked && !i.usedBy).map(i => {
+      const box = db.boxes.find(b => b.id === i.boxId);
+      if (!box) return null;
+      const coach = db.users.find(u => u.id === box.coachId);
+      return { code: i.code, boxId: box.id, boxTitle: box.title, coachName: coach?.name || null, created: i.created };
+    }).filter(Boolean);
+    json(res, 200, { invites });
+  },
+
+
+  'POST /api/box/invite/decline': async (req, res) => {
+    const me = readSession(req);
+    if (!me) return json(res, 401, { error: 'not signed in' });
+    const body = await readBody(req);
+    const code = String(body.code || '').trim().toUpperCase();
+    const inv = db.boxInvites.find(i => i.code === code && i.targetUserId === me.id && !i.revoked && !i.usedBy);
+    if (!inv) return json(res, 404, { error: 'no such invite' });
+    inv.revoked = true;
+    inv.declinedAt = new Date().toISOString();
+    saveDb();
+    audit(req, 'coach.box.invite.decline', { user: me, msg: inv.boxId });
     json(res, 200, { ok: true });
   },
 
@@ -2967,7 +3014,10 @@ const routes = {
     if (!me) return json(res, 401, { error: 'not signed in' });
     const body = await readBody(req);
     const code = String(body.code || '').trim().toUpperCase();
-    const invite = db.boxInvites.find(i => i.code === code && !i.revoked);
+    // A direct invite (targetUserId) is addressed to one account and single-use — anyone else
+    // holding its code gets the same 404 as a wrong code.
+    const invite = db.boxInvites.find(i => i.code === code && !i.revoked
+      && (!i.targetUserId || (i.targetUserId === me.id && !i.usedBy)));
     if (!invite) return json(res, 404, { error: 'invalid or revoked code' });
     const box = db.boxes.find(b => b.id === invite.boxId);
     if (!box) return json(res, 404, { error: 'box no longer exists' });
