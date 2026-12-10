@@ -55,7 +55,7 @@ export default function CoachBoxAthletes() {
   }).catch(e => toast(e.message))
   const copyInvite = () => { navigator.clipboard?.writeText(joinUrl(invite.code)).catch(() => {}); toast(t('Link copied')) }
   const revokeInvite = () => coachRevokeInvite(boxId, invite.code).then(() => { setInvite(null); toast(t('Revoked')) }).catch(e => toast(e.message))
-  const addMember = u => coachAddMember(boxId, u.id).then(() => { toast(t('{0} added', u.name)); load() }).catch(e => toast(e.message))
+  const addMember = u => coachAddMember(boxId, u.id).then(() => { toast(t('Invitation sent to {0}', u.name)); load() }).catch(e => toast(e.message))
 
   useBoxAccent(box ? activeBoxColor(box, myTheme) : cachedBoxColor(boxId, myTheme))
 
