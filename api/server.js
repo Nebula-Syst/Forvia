@@ -2369,6 +2369,7 @@ const routes = {
     const body = await readBody(req);
     const pack = AI_CREDIT_PACKS.find(p => p.id === String(body.packId || ''));
     if (!pack) return json(res, 400, { error: 'unknown pack' });
+    // /#/ — the frontend is a HashRouter; without it Stripe sends the buyer to a page that doesn't exist.
     const session = await stripe.checkout.sessions.create({
       mode: 'payment',
       line_items: [{
@@ -2379,8 +2380,8 @@ const routes = {
         },
       }],
       metadata: { uid: user.id, packId: pack.id, credits: String(pack.credits) },
-      success_url: `${ORIGIN}/settings/ai-credits?checkout=success`,
-      cancel_url: `${ORIGIN}/settings/ai-credits?checkout=cancel`,
+      success_url: `${ORIGIN}/#/settings/ai-credits?checkout=success`,
+      cancel_url: `${ORIGIN}/#/settings/ai-credits?checkout=cancel`,
     });
     json(res, 200, { url: session.url });
   },
