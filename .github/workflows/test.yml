@@ -1,21 +1,12 @@
-# Runs on pull requests too — the other two workflows only fire on push to main, so
-# contributed changes used to reach main without anything ever having been run.
+# Called by ci.yml on every push to main and every pull request.
 name: Tests
 
-# No path filters: these are the required checks dependency PRs auto-merge through
-# (dependabot-automerge.yml), and a required check that never runs leaves a PR waiting forever.
+# These are the checks dependency PRs auto-merge through.
 on:
-  pull_request:
-  push:
-    branches: [main]
-  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
-
-concurrency:
-  group: test-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   test:
