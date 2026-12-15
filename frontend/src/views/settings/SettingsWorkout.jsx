@@ -7,6 +7,7 @@ import { MOBILE } from '../../lib/mobile.js'
 import { wakeLockSupported } from '../../lib/wakelock.js'
 import { vibrationSupported } from '../../lib/sound.js'
 import Icon from '../../components/Icon.jsx'
+import { plateSheet } from '../../components/PlateCalculator.jsx'
 import { Section, Row, SelectRow, Switch, Segmented } from '../../components/ui.jsx'
 
 // The whole point is that the two scales are one judgement counted from opposite ends, and a
@@ -77,6 +78,8 @@ export default function SettingsWorkout() {
         subtitle={t('Changing a set’s weight fills it into the sets after it, too.')}>
         <Switch checked={S.autoFillWeight !== false} onChange={v => update(s => { s.autoFillWeight = v })} />
       </Row>
+      <Row icon="plate" iconTint="var(--orange)" title={t('Plate calculator')}
+        subtitle={t('Your bar and the plates you have.')} accessory="chevron" onClick={() => plateSheet()} />
       {/* Purely how the muscle map is drawn — nothing else in the app reads this. */}
       <Row icon="figureStrength" iconTint="var(--teal)" title={t('Body diagram')}>
         <Segmented

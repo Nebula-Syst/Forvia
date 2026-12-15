@@ -181,7 +181,7 @@ Rough, community-driven — ideas and PRs welcome:
 - [x] Importers from FitNotes / Strong / Hevy (including the RPE they record), and body weight from Apple Health
 - [x] Effort per set — RIR or RPE, whichever scale you think in
 - [ ] Body measurements (waist, arms…) alongside weight
-- [ ] Per-exercise notes & plate calculator
+- [x] Per-exercise notes & plate calculator
 
 ## Tech
 
