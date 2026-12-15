@@ -124,7 +124,7 @@ function FeedCard({ item, onReact, onFollow, unit, pinned }) {
     <div className="row" style={{ gap: 12 }}>
       <Avatar name={item.name} avatarUrl={item.avatarUrl} perks={p} size={46} fontSize={17} onClick={openProfile} />
       <div style={{ minWidth: 0, flex: 1, cursor: 'pointer' }} onClick={openProfile}>
-        <div className="row" style={{ gap: 7 }}>
+        <div className="row" style={{ gap: 7, flexWrap: 'wrap' }}>
           <div className={'tt' + (p?.animatedName ? ' name-animated' : '')} style={{ fontWeight: 600, fontSize: 16 }}>
             {item.username ? '@' + item.username : item.name}
           </div>

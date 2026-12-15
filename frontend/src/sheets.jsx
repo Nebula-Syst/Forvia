@@ -7,6 +7,7 @@ import { lastEntryFor, bestWeightFor, buildSets, workoutVolume, workoutXp, PR_XP
 import { MEASURE_ZONES, lastValueFor, zoneLabel } from './lib/measurements.js'
 import { beep, vibrate } from './lib/sound.js'
 import { t, instrFor, nameFor, getLang, INSTR_LANGS } from './lib/i18n.js'
+import RankBadge from './components/RankBadge.jsx'
 import { nav } from './lib/nav.js'
 import { refreshTasksNow } from './lib/tasksWatch.js'
 import { starterRoutines } from './lib/starter.js'
@@ -468,9 +469,12 @@ function CommentsForm({ targetUid, workoutId, close }) {
     <h3>{t('Comments')}</h3>
     {rows === null ? null : rows.length === 0 ? <div className="muted small" style={{ marginBottom: 14 }}>{t('No comments yet.')}</div> : (
       <div className="list" style={{ marginBottom: 14 }}>
-        {rows.map(c => <div key={c.id} className={'item' + (c.commentHighlight ? ' comment-highlight' : '')} style={{ alignItems: 'flex-start' }}>
+        {rows.map(c => <div key={c.id} className={'item' + (c.highlight ? ' comment-highlight' : '')} style={{ alignItems: 'flex-start' }}>
           <div className="grow">
-            <div className="tt" style={{ fontWeight: 600, fontSize: 14 }}>{c.name}</div>
+            <div className="row" style={{ gap: 7 }}>
+              <div className="tt" style={{ fontWeight: 600, fontSize: 14 }}>{c.name}</div>
+              {c.level && <RankBadge level={c.level} prestige={c.prestige} />}
+            </div>
             <div className="ss">{c.text}</div>
           </div>
           {canRemove(c) && <button className="iconbtn" style={{ width: 28, height: 28, fontSize: 13 }} onClick={() => remove(c.id)} aria-label={t('Delete')}><Icon name="trash" /></button>}
