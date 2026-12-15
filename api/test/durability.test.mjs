@@ -95,7 +95,7 @@ test('saving a streak charges once a day, keeps the rest of the state and tells 
   const c = as(server.url, acct);
   core.writeDelay = 50;
   const taps = await Promise.all([1, 2].map(() => c.post('/api/ads/redeem', { item: 'streak-save' })));
-  assert.deepEqual(taps.map(r => r.status).sort(), [200, 400]);
+  assert.deepEqual(taps.map(r => r.status).sort(), [200, 409]);
   const ok = taps.find(r => r.status === 200);
   assert.equal(ok.body.user.coins, 70);
   assert.equal(ok.body.streakSaves.length, 2);
@@ -105,6 +105,27 @@ test('saving a streak charges once a day, keeps the rest of the state and tells 
   const state = core.states.get(acct.user.id);
   assert.deepEqual(state.routines, [{ id: 'r1' }]);
   assert.deepEqual(state.streakSaves, ok.body.streakSaves);
+});
+
+test('balances are worked out by forvia-core, not from the copy here', async () => {
+  const acct = core.addUser({ coins: 60, aiScanCredits: 1 });
+  await signIn(server.url, acct);
+  const c = as(server.url, acct), u = core.users.get(acct.user.id);
+  u.coins = 500;   // changed behind the mirror's back
+  assert.equal((await c.post('/api/ads/redeem', { item: 'minigame-time' })).body.user.coins, 490);
+  u.coins = 5;
+  const r = await c.post('/api/ads/redeem', { item: 'minigame-time' });
+  assert.deepEqual([r.status, r.body.error, u.coins], [400, 'not enough Forvia Coin', 5]);
+  assert.ok(!core.callsTo('POST', '/internal/user').some(x => 'coins' in x.body.patch || 'aiScanCredits' in x.body.patch));
+});
+
+test('a redeem whose answer got lost is charged once and succeeds', async () => {
+  const acct = core.addUser({ coins: 60 });
+  await signIn(server.url, acct);
+  core.onWrite = 'lost-once';
+  const r = await as(server.url, acct).post('/api/ads/redeem', { item: 'pro' });
+  assert.deepEqual([r.status, r.body.user?.coins, r.body.user?.pro], [200, 10, true]);
+  assert.equal(core.users.get(acct.user.id).coins, 10);
 });
 
 test('an ad reward that could not be credited can be granted on a retry', async () => {
