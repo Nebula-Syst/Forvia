@@ -21,6 +21,7 @@ export default {
   '{0} coins': '{0} monedas',
   'Redeemed': 'Canjeado',
   'Not enough Forvia Coin': 'No tienes suficiente Forvia Coin',
+  'Today’s streak is already saved': 'Ya has salvado la racha de hoy',
   'Could not redeem — try again': 'No se pudo canjear — inténtalo de nuevo',
   'Pro, for 24h': 'Pro, durante 24h',
   'Unlocks every Pro perk for a day': 'Desbloquea todas las ventajas Pro durante un día',
