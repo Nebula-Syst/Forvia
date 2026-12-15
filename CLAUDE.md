@@ -55,14 +55,14 @@ comments and commit messages in English.
    cd frontend && npm test && npm run build
    cd api && npm test   # needs Postgres: forvia-core's dev db by default, or TEST_DATABASE_URL
    ```
-   and click through the flow you touched (see CONTRIBUTING.md). CI runs the same in `Tests`.
+   and click through the flow you touched (see CONTRIBUTING.md). GitHub Actions runs the same in `CI`.
 6. **Pull request** into `main`, with the issue's milestone and label:
    ```bash
    gh pr create -R Nebula-Syst/Forvia --base main --title "feat: …" --assignee @me \
      --milestone vX.Y.Z --label <same as the issue> \
      --body "Closes #<n> · what changed and why · how it was tested"
    ```
-   `Closes #<n>` is required so merging closes the issue. Wait for `Tests` to pass. Don't merge it
+   `Closes #<n>` is required so merging closes the issue. Wait for `CI` to pass. Don't merge it
    yourself unless asked — a teammate reviews and merges.
 7. **Release = deploy to production.** Only when asked, and only once every issue in the
    milestone is closed:
