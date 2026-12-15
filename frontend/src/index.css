@@ -999,11 +999,12 @@ h4.sec{
 @keyframes badge-pulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.25)}}
 .rank-badge.pulse{animation:badge-pulse 2s ease-in-out infinite}
 
-/* Prestige-5 (avatarFrame) / Legend (legendFrame): outline rather than box-shadow, so it
-   never collides with .avatar's own lift shadow. */
+/* Prestige-1 (avatarFrame) / Legend (legendFrame) / Silver (tierFrame): outline rather than
+   box-shadow, so it never collides with .avatar's own lift shadow. */
 @keyframes frame-shimmer{0%,100%{outline-color:var(--indigo)}50%{outline-color:var(--pink)}}
 .avatar-frame{outline:3px solid var(--indigo);outline-offset:2px;animation:frame-shimmer 3s ease-in-out infinite}
 .avatar-frame-legend{outline:3px solid var(--yellow);outline-offset:2px}
+.avatar-frame-tier{outline:2px solid var(--frame);outline-offset:2px}
 
 /* Prestige-7 (animatedName): a slow-flowing gradient through the text itself. */
 @keyframes name-flow{to{background-position:300% 50%}}
@@ -1023,20 +1024,20 @@ h4.sec{
 /* Prestige-4 (commentHighlight) — a soft tint behind the author's own comment rows. */
 .item.comment-highlight{background:color-mix(in srgb, var(--indigo) 10%, transparent)}
 
-/* Champion (borderBeam) — a conic-gradient sweep behind a re-painted glass fill, so only
-   a thin rotating "beam" shows at the card's edge. No external library. */
 @keyframes beam-spin{to{transform:rotate(360deg)}}
-.border-beam{position:relative;overflow:hidden}
+
+/* Champion (borderBeam) — a conic gradient that goes round the card, masked down to the border:
+   the card is glass, so a beam painted behind the whole of it would show through. */
+@keyframes beam-sweep{to{--beam:360deg}}
+.border-beam{position:relative}
+@property --beam{syntax:'<angle>';inherits:false;initial-value:0deg}
 .border-beam::before{
-  content:'';position:absolute;inset:-60%;z-index:0;
-  background:conic-gradient(from 0deg, transparent 0 305deg, var(--acc) 335deg, transparent 360deg);
-  animation:beam-spin 3.5s linear infinite;
+  content:'';position:absolute;inset:0;padding:2px;border-radius:inherit;pointer-events:none;
+  background:conic-gradient(from var(--beam), transparent 0 285deg, var(--acc) 335deg, transparent 360deg);
+  -webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);
+  animation:beam-sweep 3.5s linear infinite;
 }
-.border-beam::after{
-  content:'';position:absolute;inset:2px;border-radius:calc(var(--r-card) - 2px);z-index:0;
-  background:var(--glass-bg);background-image:var(--glass-sheen);
-}
-.border-beam>*{position:relative;z-index:1}
 
 /* The "caught cheating" reveal's ring (CheatCaughtDialog, components/CheatCaughtReveal.jsx):
    JS drives it through one drain per lost level (see the scaleX(-1) on the <svg> itself, so

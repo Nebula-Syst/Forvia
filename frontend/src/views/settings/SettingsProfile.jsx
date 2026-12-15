@@ -222,7 +222,7 @@ export default function SettingsProfile() {
           are linked without having to open Account settings to check. */}
       {user.username && <div className="dim small">{'@' + user.username}</div>}
       <div style={{ display: 'flex', justifyContent: 'center', marginTop: 6 }}>
-        <RankBadge level={level} prestige={prestige} streak={effStreak} streakTier={streakTier?.artIdx || 1} size="sm" />
+        <RankBadge level={level} prestige={prestige} streak={effStreak} streakTier={streakTier?.artIdx || 1} size="sm" perks={perks} />
       </div>
       {perks.veteranBadge && <span className="veteran-badge" style={{ marginTop: 4 }}>{t('Veteran')}</span>}
       {bio && <div className="ss profile-bio-text" style={{ marginTop: 6 }}>{bio}</div>}

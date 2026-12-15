@@ -981,6 +981,17 @@ function perksFor(uid) {
     subscriptionDiscount: prestige >= 10 ? 50 : (prestige >= 5 ? 25 : 0),
     streakXpBonusPct: Math.round((streakXpMultiplier(uid) - 1) * 100),
     appTheme: prestige >= 8,   // Prestige 8 — exclusive app-wide color theme
+    // Flair other people see. None of it helps anyone level up.
+    tierFrame: level >= 21 ? tierSlugFor(level) : null,   // Silver — avatar ring in the rank's color
+    commentRank: level >= 31,       // Gold — rank next to the name in comments
+    animatedBadge: level >= 41,     // Platinum
+    borderBeam: level >= 71,        // Champion
+    legendFrame: level >= 91,       // Legend
+    avatarFrame: prestige >= 1,
+    crownBadge: prestige >= 2,
+    commentHighlight: prestige >= 4,
+    animatedName: prestige >= 7,
+    veteranBadge: prestige >= 9,
   };
 }
 // Re-checked on every read, never cached from follow time — a user going private must
@@ -999,6 +1010,7 @@ const badgesFor = (user, rank) => Array.isArray(user.badges) ? user.badges : def
 // Mirrors frontend/src/lib/rank.js TIERS (slug + level floor only) — needed here just to
 // validate a showcase badge pick of 'rank:<slug>' against the level actually reached.
 const RANK_TIER_MINS = { iron: 1, bronze: 11, silver: 21, gold: 31, platinum: 41, diamond: 51, master: 61, champion: 71, elite: 81, legend: 91 };
+const tierSlugFor = level => Object.keys(RANK_TIER_MINS).findLast(slug => level >= RANK_TIER_MINS[slug]);
 // Mirrors frontend/src/lib/streak.js FALLBACK_STREAK_TIERS.
 const FALLBACK_STREAK_TIERS = [
   { id: 'fallback-1', days: 1 }, { id: 'fallback-2', days: 3 }, { id: 'fallback-3', days: 7 },
@@ -1037,9 +1049,16 @@ const socialUser = user => ({
   coachLocation: user.coach && user.coachVisible ? (user.coachLocation || null) : null,
 });
 // Shared by GET /api/social/comments and the POST /api/social/comment response.
-const publicComment = c => {
+const publicComment = (c, flair = commentFlair(c.userId)) => {
   const author = db.users.find(u => u.id === c.userId) || {};
-  return { id: c.id, userId: c.userId, name: author.name || '?', username: author.username || null, text: c.text, created: c.created };
+  return { id: c.id, userId: c.userId, name: author.name || '?', username: author.username || null, text: c.text, created: c.created, ...flair };
+};
+// Commenting doesn't make a private profile public: its rank stays out, like everywhere else.
+const commentFlair = uid => {
+  if (!uid || !isPublic(uid)) return {};
+  const perks = perksFor(uid);
+  const { level, prestige } = perks.commentRank ? rankFor(uid) : {};
+  return { highlight: perks.commentHighlight, ...(perks.commentRank ? { level, prestige } : {}) };
 };
 
 /* ---------- coach + box ---------- */
@@ -2711,7 +2730,12 @@ const routes = {
     if (!me) return json(res, 401, { error: 'not signed in' });
     const q = new URL(req.url, 'http://x').searchParams;
     const targetUid = q.get('targetUid') || '', workoutId = q.get('workoutId') || '';
-    const rows = db.comments.filter(c => c.targetUid === targetUid && c.workoutId === workoutId).map(publicComment);
+    // A rank is worked out from the whole history, so once per author, not once per comment.
+    const flair = new Map();
+    const rows = db.comments.filter(c => c.targetUid === targetUid && c.workoutId === workoutId).map(c => {
+      if (!flair.has(c.userId)) flair.set(c.userId, commentFlair(c.userId));
+      return publicComment(c, flair.get(c.userId));
+    });
     json(res, 200, { comments: rows });
   },
 

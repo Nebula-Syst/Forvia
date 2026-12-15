@@ -25,7 +25,7 @@ export default function ProfileHeaderCard({ user, level, prestige, perks, streak
       {/* The real name still shows, just demoted to a subtitle, once a username is set. */}
       {user.username && <div className="dim small">{user.name}</div>}
       <div style={{ display: 'flex', justifyContent: 'center', marginTop: 6 }}>
-        <RankBadge level={level} prestige={prestige} size="sm" />
+        <RankBadge level={level} prestige={prestige} size="sm" perks={perks} />
       </div>
       {perks?.veteranBadge && <span className="veteran-badge" style={{ marginTop: 4 }}>{t('Veteran')}</span>}
       {user.bio && <div className="ss profile-bio-text" style={{ marginTop: 6 }}>{user.bio}</div>}
