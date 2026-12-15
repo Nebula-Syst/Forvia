@@ -16,12 +16,14 @@ export async function startFakeCore() {
 
   // `down`: core still starting — every request is dropped without an answer, the same `fetch
   // failed` the api sees when core-api's container exists but isn't listening yet.
-  const ctl = { down: false };
+  // `onWrite`: how writes (user patches, state) go — 'ok', 'error' (500, nothing saved), 'hang' (no
+  // answer, nothing saved) or 'lost-reply' (saved, but the connection drops before the answer).
+  const ctl = { down: false, onWrite: 'ok', writeDelay: 0 };
   const server = http.createServer((req, res) => {
     if (ctl.down) { req.socket.destroy(); return; }
     const chunks = [];
     req.on('data', c => chunks.push(c));
-    req.on('end', () => {
+    req.on('end', async () => {
       const url = new URL(req.url, 'http://x');
       let body = {};
       try { body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}; } catch {}
@@ -29,6 +31,14 @@ export async function startFakeCore() {
       const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
       if (req.headers['x-internal-secret'] !== INTERNAL_SECRET) return send(403, { error: 'forbidden' });
       const uid = url.searchParams.get('uid');
+      const write = async apply => {
+        if (ctl.writeDelay) await new Promise(r => setTimeout(r, ctl.writeDelay));
+        if (ctl.onWrite === 'error') return send(500, { error: 'server error' });
+        if (ctl.onWrite === 'hang') return;
+        apply();
+        if (ctl.onWrite === 'lost-reply') return req.socket.destroy();
+        send(200, { ok: true });
+      };
       switch (req.method + ' ' + url.pathname) {
         case 'POST /internal/session': {
           const id = sessions.get(String(body.cookie || ''));
@@ -44,13 +54,11 @@ export async function startFakeCore() {
         }
         case 'POST /internal/user':
           if (!users.has(body.uid)) return send(404, { error: 'not found' });
-          Object.assign(users.get(body.uid), body.patch || {});
-          return send(200, { ok: true });
+          return write(() => Object.assign(users.get(body.uid), body.patch || {}));
         case 'GET /internal/state':
           return send(200, { state: states.get(uid) || null });
         case 'PUT /internal/state':
-          states.set(body.uid, body.state);
-          return send(200, { ok: true });
+          return write(() => states.set(body.uid, body.state));
         case 'GET /internal/states':
           return send(200, { states: Object.fromEntries(states) });
         case 'POST /internal/push':
@@ -67,6 +75,8 @@ export async function startFakeCore() {
     users, states, calls,
     get down() { return ctl.down; },
     set down(v) { ctl.down = v; },
+    set onWrite(v) { ctl.onWrite = v; },
+    set writeDelay(v) { ctl.writeDelay = v; },
     // An account as forvia-core would hold it (no credentials — those never leave core), plus a
     // session cookie that resolves to it.
     addUser(fields = {}) {

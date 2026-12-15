@@ -250,6 +250,14 @@ export const useStore = create((set, get) => {
       })
     },
 
+    // Days saved with Forvia Coin are added by the server. This device has to know about them
+    // before its next push, which sends the whole state. Only ever adds, and needs no push itself.
+    adoptStreakSaves(days) {
+      const known = get().S.streakSaves || []
+      const missing = (days || []).filter(d => !known.includes(d))
+      if (missing.length) get().update(s => { s.streakSaves = [...known, ...missing].sort() }, false)
+    },
+
     async pushState() {
       if (!get().user) return
       clearTimeout(pushTm)
@@ -264,6 +272,7 @@ export const useStore = create((set, get) => {
         // what was sent.
         if (res?.workouts) get().update(s => { s.workouts = res.workouts; s.deletedWorkoutIds = res.deletedWorkoutIds || [] }, false)
         if (res?.foodDiary) get().update(s => { s.foodDiary = res.foodDiary; s.deletedFoodEntryIds = res.deletedFoodEntryIds || [] }, false)
+        get().adoptStreakSaves(res?.streakSaves)
         // Catches every XP source that only ever goes through the debounced auto-save (the
         // bodyweight goal bonus, mainly) — the workout-finish path already checks explicitly
         // right after its own pushState (see sheets.jsx), but this covers the rest so a level-up

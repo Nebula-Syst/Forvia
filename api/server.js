@@ -71,8 +71,20 @@ const avatarUrlOf = user => user.avatarFile ? `/api/uploads?uid=${encodeURICompo
 // <table>; INSERT ... per collection, only safe run one at a time, so every saveDb() call is
 // appended to one standing promise instead of racing a concurrent one.
 let saveChain = Promise.resolve();
+// Every write still on its way to Postgres or forvia-core. shutdown() (see "boot") waits for
+// these, so a deploy never drops a change the user was already told about.
+const pendingWrites = new Set();
+function track(write) {
+  const settled = write.catch(() => {}).finally(() => pendingWrites.delete(settled));
+  pendingWrites.add(settled);
+  return write;
+}
+// The returned promise REJECTS if this save failed, for the rare caller that must know; bare
+// calls stay fire-and-forget (logged here, never an unhandledRejection, never stopping the next).
 function saveDb() {
-  saveChain = saveChain.then(() => saveAll(db)).catch(e => console.error('saveDb failed:', e.message));
+  const save = saveChain.then(() => saveAll(db));
+  saveChain = save.catch(e => console.error('saveDb failed:', e.message));
+  return track(save);
 }
 
 /* ---------- talking to forvia-core ---------- */
@@ -182,26 +194,43 @@ async function findOrFetchUser(id) {
 // of what had (and hadn't) actually been saved. Every other call site below still just calls this
 // bare — that's the right default for anything frequent/low-stakes (XP banking on every read,
 // pinning a workout, editing a bio); only await it where losing the write silently would be bad.
+//
+// The promise REJECTS if forvia-core refused the patch or never answered, and the local mirror is
+// put back first — so an awaiting route answers with an error instead of "ok", and a retry starts
+// from the real value rather than adding on top of a change that never happened. Bare calls need
+// no catch: the failure is logged here.
+const CORE_WRITE_TIMEOUT_MS = Number(process.env.CORE_WRITE_TIMEOUT_MS) || 10000;
+async function coreWrite(method, path, body) {
+  const r = await fetch(CORE_URL + path, {
+    method,
+    headers: { 'Content-Type': 'application/json', 'X-Internal-Secret': INTERNAL_SECRET },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(CORE_WRITE_TIMEOUT_MS),
+  });
+  if (!r.ok) throw new Error(`forvia-core answered HTTP ${r.status}`);
+}
 let patchChain = Promise.resolve();
 function patchUser(uid, patch) {
   const u = db.users.find(x => x.id === uid);
+  const before = new Map(u ? Object.keys(patch).map(k => [k, { had: Object.hasOwn(u, k), value: u[k] }]) : []);
   if (u) Object.assign(u, patch);
-  patchChain = patchChain.then(() => fetch(`${CORE_URL}/internal/user`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Internal-Secret': INTERNAL_SECRET },
-    body: JSON.stringify({ uid, patch }),
-  })).catch(e => console.error('patchUser failed:', uid, e.message));
-  return patchChain;
+  const write = patchChain.then(() => coreWrite('POST', '/internal/user', { uid, patch })).catch(e => {
+    console.error('patchUser failed:', uid, e.message);
+    const now = db.users.find(x => x.id === uid);
+    for (const [k, { had, value }] of before) {
+      if (!now || now[k] !== patch[k]) continue;   // changed again since — that newer value stands
+      if (had) now[k] = value; else delete now[k];
+    }
+    throw e;
+  });
+  patchChain = write.catch(() => {});
+  return track(write);
 }
 // A web push only forvia-core can actually send (it owns the VAPID keys and db.subs) — on behalf
 // of a Nebula feature (an anti-cheat ruling, a waitlist spot opening up). Fire-and-forget, same
 // as forvia-core's own sendPush already is; it no-ops safely if the user has no subscription.
 function notifyCorePush(uid, payload) {
-  fetch(`${CORE_URL}/internal/push`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Internal-Secret': INTERNAL_SECRET },
-    body: JSON.stringify({ uid, payload }),
-  }).catch(e => console.error('notifyCorePush failed:', e.message));
+  track(coreWrite('POST', '/internal/push', { uid, payload })).catch(e => console.error('notifyCorePush failed:', e.message));
 }
 // Per-user training state (routines, workouts, bodyweight, nutrition diary) — a READ mirror of
 // forvia-core's own user_state table, same in-memory-Map shape forvia-core itself uses. Populated
@@ -216,16 +245,26 @@ const stateCache = new Map();
 function readState(uid) { return stateCache.get(uid) || null; }
 // This service's only write path onto forvia-core's user_state — updates the local mirror
 // immediately, same "keep going against the fresh value" reasoning as patchUser above, and pushes
-// the real write to forvia-core in the background. The one existing call site (POST /api/admin/
-// anticheat/review, putting an overturned workout back) already just calls this and moves on, so
-// it needs no change at all.
+// the real write to forvia-core in the background. Rejects like patchUser if that write failed
+// (logged here, so a bare call is fine): POST /api/ads/redeem awaits it, since it was paid for.
 function writeState(uid, state) {
+  const prev = stateCache.get(uid);
   stateCache.set(uid, state);
-  fetch(`${CORE_URL}/internal/state`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', 'X-Internal-Secret': INTERNAL_SECRET },
-    body: JSON.stringify({ uid, state }),
-  }).catch(e => console.error('writeState (push to core) failed:', uid, e.message));
+  const write = coreWrite('PUT', '/internal/state', { uid, state }).catch(e => {
+    console.error('writeState (push to core) failed:', uid, e.message);
+    if (prev && prev !== state && stateCache.get(uid) === state) stateCache.set(uid, prev);
+    throw e;
+  });
+  write.catch(() => {});
+  return track(write);
+}
+// Straight from forvia-core, bypassing the mirrors, for the writes where acting on a stale value
+// costs the user money. Null if core has no such row; throws if core can't be asked.
+async function coreRead(path, field) {
+  const r = await fetch(CORE_URL + path, { headers: { 'X-Internal-Secret': INTERNAL_SECRET }, signal: AbortSignal.timeout(5000) });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`forvia-core answered HTTP ${r.status}`);
+  return (await r.json())[field] || null;
 }
 // Both return whether the mirror was actually loaded, so boot can retry while forvia-core is still
 // starting (see main()). An HTTP error from core counts as a failure — destructuring an error body
@@ -392,7 +431,7 @@ function pruneAudit() {
   const keepIds = new Set(keep.map(r => r.id));
   const dropIds = auditCache.filter(r => !keepIds.has(r.id)).map(r => r.id);
   auditCache = keep;
-  auditDeleteIds(dropIds).catch(e => console.error('audit prune failed:', e.message));
+  track(auditDeleteIds(dropIds)).catch(e => console.error('audit prune failed:', e.message));
 }
 function audit(req, ev, f = {}) {
   if (!AUDIT_ON) return;
@@ -408,7 +447,7 @@ function audit(req, ev, f = {}) {
   if (ip) rec.ip = ip;
   auditCache.push(rec);
   auditCount++;
-  appendAudit(rec).catch(e => console.error('audit write failed:', e.message));
+  track(appendAudit(rec)).catch(e => console.error('audit write failed:', e.message));
   if (AUDIT_MAX && auditCount > AUDIT_MAX * 1.25) pruneAudit();
 }
 
@@ -1213,6 +1252,38 @@ function sanitizeWod(raw) {
 
 const wodExerciseCount = wod => (wod?.lines || []).reduce((n, l) => n + (l.segments || []).filter(s => s.t === 'ex').length, 0);
 const wodIsEmpty = wod => !(wod?.lines || []).some(l => (l.segments || []).some(s => (s.t === 'ex' ? s.label : s.v || '').trim()));
+
+// Credits one paid Checkout session, exactly once however many times Stripe delivers it, and
+// throws unless both the credits and the purchase row are safely stored. The session id is written
+// onto the user in the SAME patch as the new balance: if core saved it but its answer got lost, the
+// retry finds the id there and doesn't add the credits again. One purchase at a time, so two
+// deliveries of the same event can't both get past the checks.
+let purchaseChain = Promise.resolve();
+function creditPurchase(req, session, uid, credits) {
+  const run = purchaseChain.then(async () => {
+    if (db.aiCreditPurchases.some(p => p.stripeSessionId === session.id)) return;
+    await patchChain;   // so core's balance includes every change already on its way
+    const owner = await coreRead('/internal/user?uid=' + encodeURIComponent(uid), 'user');
+    // Retrying can't help an account that no longer exists; the row is kept to refund from.
+    if (!owner) console.error('paid purchase for a missing account, needs a refund:', session.id, uid);
+    const done = owner?.aiCreditSessions || [];
+    if (owner && !done.includes(session.id)) {
+      await patchUser(uid, { aiScanCredits: (owner.aiScanCredits || 0) + credits, aiCreditSessions: [...done, session.id].slice(-50) });
+    }
+    const row = {
+      id: crypto.randomBytes(8).toString('base64url'), userId: uid, packId: session.metadata?.packId || '',
+      credits, amountCents: session.amount_total || 0, currency: session.currency || 'eur',
+      stripeSessionId: session.id, created: new Date().toISOString(), ...(owner ? {} : { uncredited: true }),
+    };
+    db.aiCreditPurchases.push(row);
+    try { await saveDb(); }
+    catch (e) { db.aiCreditPurchases = db.aiCreditPurchases.filter(p => p !== row); throw e; }
+    audit(req, 'ai-credits.purchase', { uid, name: '', msg: session.metadata?.packId || '' });
+    wsSend(uid, { type: 'rank:changed' });
+  });
+  purchaseChain = run.catch(() => {});
+  return run;
+}
 
 const routes = {
   // This service's half of "who am I" — GET /api/me itself is forvia-core's now (identity,
@@ -2119,6 +2190,14 @@ const routes = {
     const item = String(body.item || '');
     const cost = { pro: COIN_COST_PRO_DAY, 'streak-save': COIN_COST_STREAK_SAVE, 'minigame-time': COIN_COST_MINIGAME_TIME }[item];
     if (!cost) return json(res, 400, { error: 'unknown item' });
+    const today = isoOf(new Date());
+    // forvia-core's own copy, not the mirror: this whole state is about to be written back. Read
+    // before anything is charged, and nothing below awaits until both writes are under way, so a
+    // double tap can't be charged twice.
+    const fromCore = item === 'streak-save' ? await coreRead('/internal/state?uid=' + encodeURIComponent(user.id), 'state') : null;
+    if (item === 'streak-save' && [fromCore, readState(user.id)].some(S => S?.streakSaves?.includes(today))) {
+      return json(res, 400, { error: 'streak already saved today' });
+    }
     if ((user.coins || 0) < cost) return json(res, 400, { error: 'not enough Forvia Coin' });
     const patch = { coins: (user.coins || 0) - cost };
     if (item === 'pro') {
@@ -2128,19 +2207,26 @@ const routes = {
       patch.pro = true;
       patch.proUntil = base + 24 * 60 * 60 * 1000;
     }
-    await patchUser(user.id, patch);
+    const charge = patchUser(user.id, patch);
     if (item === 'streak-save') {
-      const S = readState(user.id) || {};
-      const today = isoOf(new Date());
-      const streakSaves = S.streakSaves || [];
-      if (!streakSaves.includes(today)) writeState(user.id, { ...S, streakSaves: [...streakSaves, today] });
+      const S = fromCore || {};
+      const save = writeState(user.id, { ...S, streakSaves: [...(S.streakSaves || []), today] });
+      const [charged, saved] = await Promise.allSettled([charge, save]);
+      if (charged.status === 'fulfilled' && saved.status === 'rejected') {
+        // Paid for a day that wasn't saved: give the coins back, off the live balance.
+        const live = db.users.find(u => u.id === user.id);
+        await patchUser(user.id, { coins: (live?.coins || 0) + cost });
+        throw saved.reason;
+      }
     }
+    await charge;
     // 'minigame-time' is a pure currency spend — the frontend's own rest-timer cap escape hatch
     // (GamePlayer.jsx) just needs this debit to have actually happened before it lifts the cap.
     const fresh = db.users.find(u => u.id === user.id);
     audit(req, 'ads.redeem', { user, msg: item });
     wsSend(user.id, { type: 'rank:changed' });
-    json(res, 200, { user: nebulaMe(fresh) });
+    // The device has to adopt the saved day: its next sync sends its whole state.
+    json(res, 200, { user: nebulaMe(fresh), ...(item === 'streak-save' ? { streakSaves: readState(user.id)?.streakSaves || [today] } : {}) });
   },
 
   /* ---------- AI food scan (pay-per-use, OpenAI vision) + its Stripe credit packs ----------
@@ -2234,7 +2320,7 @@ const routes = {
       // Refund off the LIVE value, not the snapshot taken before the debit above — another
       // request (or a credit-pack purchase landing via the webhook) could have changed it since.
       const live = db.users.find(u => u.id === user.id);
-      await patchUser(user.id, { aiScanCredits: (live?.aiScanCredits || 0) + 1 });
+      await patchUser(user.id, { aiScanCredits: (live?.aiScanCredits || 0) + 1 }).catch(() => {});   // logged in patchUser; still answer below
       db.aiScans.push({ id: crypto.randomBytes(8).toString('base64url'), userId: user.id, date: today, ok: false, created: new Date().toISOString() });
       saveDb();
       audit(req, 'ai-scan.analyze', { user, ok: false, msg: e.message });
@@ -2289,18 +2375,8 @@ const routes = {
       const session = event.data.object;
       const uid = session.metadata?.uid;
       const credits = +(session.metadata?.credits || 0);
-      if (uid && credits > 0 && !db.aiCreditPurchases.some(p => p.stripeSessionId === session.id)) {
-        const live = db.users.find(u => u.id === uid);
-        await patchUser(uid, { aiScanCredits: (live?.aiScanCredits || 0) + credits });
-        db.aiCreditPurchases.push({
-          id: crypto.randomBytes(8).toString('base64url'), userId: uid, packId: session.metadata?.packId || '',
-          credits, amountCents: session.amount_total || 0, currency: session.currency || 'eur',
-          stripeSessionId: session.id, created: new Date().toISOString(),
-        });
-        saveDb();
-        audit(req, 'ai-credits.purchase', { uid, name: '', msg: session.metadata?.packId || '' });
-        wsSend(uid, { type: 'rank:changed' });
-      }
+      // A throw here is a 500, which is what makes Stripe deliver the event again later.
+      if (uid && credits > 0) await creditPurchase(req, session, uid, credits);
     }
     json(res, 200, { received: true });
   },
@@ -4224,18 +4300,26 @@ const internalRoutes = {
     // reward_item/reward_amount are AdMob's own per-ad-unit reward config, passed through
     // verbatim by forvia-core's verified SSV callback. Never XP — Forvia Coin only.
     const amount = Number(body.rewardAmount) > 0 ? Math.round(Number(body.rewardAmount)) : AD_REWARD_COINS_DEFAULT;
-    db.adRewards.push({
+    const row = {
       id: crypto.randomBytes(8).toString('base64url'), userId: uid, rewardItem: String(body.rewardItem || ''), amount,
       sourceRewardId, date: today, created: new Date().toISOString(),
-    });
+    };
+    db.adRewards.push(row);
     saveDb();
-    await patchUser(uid, { coins: (user.coins || 0) + amount });
+    try { await patchUser(uid, { coins: (user.coins || 0) + amount }); }
+    catch (e) {
+      // Not granted after all: don't count it against the daily cap or call a retry a duplicate.
+      db.adRewards = db.adRewards.filter(r => r !== row);
+      saveDb();
+      throw e;
+    }
     wsSend(uid, { type: 'rank:changed' });
     json(res, 200, { granted: true, amount });
   },
 };
 
 /* ---------- boot ---------- */
+const SHUTDOWN_MS = 8000;   // under docker stop's 10 s
 // Nothing above this point talks to Postgres or forvia-core — db/stateCache/auditCache are just
 // declared, and the HTTP server doesn't start listening until they're actually populated, so no
 // request can ever observe an empty mirror.
@@ -4315,6 +4399,27 @@ async function main() {
       }
     }
   }, 25000).unref();
+
+  // Docker sends SIGTERM on every deploy and kills the process 10 s later. Stop taking requests,
+  // let the ones in flight finish, and write everything still pending before exiting. Open apps
+  // reconnect their WebSocket on their own (frontend/src/lib/ws.js).
+  let stopping = false;
+  async function shutdown(signal) {
+    if (stopping) return;
+    stopping = true;
+    console.log(`${signal}: finishing pending work`);
+    setTimeout(() => { console.error(`shutdown timed out with ${pendingWrites.size} writes pending`); process.exit(1); }, SHUTDOWN_MS);
+    const closed = new Promise(resolve => server.close(resolve));
+    server.closeIdleConnections();
+    for (const ws of wss.clients) ws.close(1001);
+    setTimeout(() => { for (const ws of wss.clients) ws.terminate(); }, 1000);
+    // A request that never ends must not cost everyone else their writes.
+    await Promise.race([closed, new Promise(resolve => setTimeout(resolve, SHUTDOWN_MS / 2))]);
+    while (pendingWrites.size) await Promise.all(pendingWrites);
+    process.exit(0);
+  }
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 
   server.listen(PORT, () => console.log(`forvia (Nebula) on :${PORT}`));
 }
