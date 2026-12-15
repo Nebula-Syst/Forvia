@@ -49,12 +49,12 @@ body:
       required: true
 
   - type: checkboxes
-    id: passkey
+    id: login
     attributes:
-      label: Is this about login / passkeys?
+      label: Is this about login?
       description: >
-        Most login issues are an `RP_ID`/`ORIGIN` mismatch — check your `.env` against the
+        Most login issues are an `ORIGIN` mismatch — check your `.env` against the
         domain you're accessing Forvia from before reporting. See the
         [self-hosting guide](../../docs/SELF_HOSTING.md).
       options:
-        - label: Yes, this is a login/passkey issue and I've already checked RP_ID/ORIGIN
+        - label: Yes, this is a login issue and I've already checked ORIGIN

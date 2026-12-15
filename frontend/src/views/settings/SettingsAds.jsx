@@ -144,12 +144,15 @@ export default function SettingsAds() {
     }
     setRedeeming(item)
     try {
-      const updated = await redeemCoins(item)
+      const { user: updated, streakSaves } = await redeemCoins(item)
+      useStore.getState().adoptStreakSaves(streakSaves)
       useStore.getState().setUser({ ...useStore.getState().user, ...updated })
       setFlash(item)
       setTimeout(() => setFlash(f => (f === item ? null : f)), 650)
     } catch (e) {
-      toast(e.message === 'not enough Forvia Coin' ? t('Not enough Forvia Coin') : t('Could not redeem — try again'))
+      toast(e.message === 'not enough Forvia Coin' ? t('Not enough Forvia Coin')
+        : e.message === 'streak already saved today' ? t('Today’s streak is already saved')
+          : t('Could not redeem — try again'))
     }
     setRedeeming(null)
   }
