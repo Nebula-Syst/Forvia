@@ -949,6 +949,14 @@ h4.sec{
 }
 .tag.acc{background:var(--acc-soft);color:var(--acc)}
 
+/* Plate calculator (components/PlateCalculator.jsx): one end of a loaded bar, seen from the front. */
+.platetag{min-width:44px;min-height:34px;justify-content:center}
+.platebar{display:flex;align-items:center;justify-content:center;gap:3px;height:84px;margin:18px 0 10px}
+.platebar i{display:block;flex:none}
+.pb-sleeve{width:54px;height:8px;border-radius:4px 0 0 4px;background:var(--label-3)}
+.pb-plate{width:12px;border-radius:4px;background:var(--acc)}
+.pb-end{width:26px;height:8px;border-radius:0 4px 4px 0;background:var(--label-3)}
+
 /* --- rank badge (level/tier — RankBadge.jsx / RankIcon.jsx) --- */
 .rank-badge{
   display:inline-flex;align-items:center;gap:4px;flex:none;
