@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore, hasData } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
-import { EXDB, EXIDX, BODYPARTS, isCardio, isBodyweightEq, allExercises, equipmentOf, smOf } from './lib/exercises.js'
+import { EXDB, EXIDX, BODYPARTS, isCardio, isBodyweightEq, allExercises, equipmentOf, smOf, exOr } from './lib/exercises.js'
 import { fmtDate, fmtNum, fmtVol, fmtDur, durPart, todayISO, uid, exCount, MONTHS_LONG, ACCENTS, normalizeSearch } from './lib/format.js'
 import { lastEntryFor, bestWeightFor, buildSets, workoutVolume, workoutXp, PR_XP, setsDone, setsDoneActive, lastBW, supersetUnits, unitOf, setLabel, defaultConfig, cleanupSg, modeOf, effortOf, isBw, isPerSide, sideReps, workSetsDone } from './lib/history.js'
 import { MEASURE_ZONES, lastValueFor, zoneLabel } from './lib/measurements.js'
@@ -9,7 +9,7 @@ import { beep, vibrate } from './lib/sound.js'
 import { t, instrFor, nameFor, getLang, INSTR_LANGS } from './lib/i18n.js'
 import { nav } from './lib/nav.js'
 import { refreshTasksNow } from './lib/tasksWatch.js'
-import { starterRoutines } from './lib/starter.js'
+import { STARTER_PLANS, starterRoutines } from './lib/starter.js'
 import Media, { Thumb } from './components/Media.jsx'
 import Stepper from './components/Stepper.jsx'
 import Icon from './components/Icon.jsx'
@@ -526,11 +526,46 @@ export function feedPostSheet(item) {
   ui().openSheet(close => <FeedPost item={item} close={close} />)
 }
 
-/* ============================ starter plan ============================ */
-export function loadStarterPlan() {
-  const [push, pull, legs] = starterRoutines()
-  update(st => { st.routines.push(push, pull, legs) })
-  toast(t('Starter routines loaded — Push, Pull & Legs'))
+/* ============================ starter plans ============================ */
+const starterMeta = p => t(p.level) + ' · ' + t('{0} days a week', p.days)
+
+// Pick a plan, look at what is in it, then load it. Loading only ever adds routines.
+export const starterPlansSheet = () => ui().openSheet(close => <>
+  <h3>{t('Starter plans')}</h3>
+  <div className="list">
+    {STARTER_PLANS.map(p => (
+      <div key={p.id} className="item" onClick={() => { close(); starterPlanSheet(p) }}>
+        <div className="grow"><div className="tt">{t(p.name)}</div><div className="ss">{starterMeta(p)}</div></div>
+        <Icon name="chevronRight" className="chev" />
+      </div>
+    ))}
+  </div>
+</>)
+
+function starterPlanSheet(plan) {
+  const routines = starterRoutines(plan.id).map(r => ({ ...r, name: t(r.name) }))
+  ui().openSheet(close => <>
+    <h3>{t(plan.name)}</h3>
+    <div className="dim small">{starterMeta(plan)}</div>
+    <div className="muted small" style={{ margin: '8px 0 4px', lineHeight: 1.5 }}>{t(plan.info)}</div>
+    {routines.map(r => <div key={r.id}>
+      <h4 className="sec">{r.name}</h4>
+      <div className="list">
+        {r.ex.map(e => (
+          <div key={e.id} className="item">
+            <div className="grow"><div className="tt capitalize">{nameFor(exOr(e.id))}</div></div>
+            <span className="dim small" style={{ flex: 'none' }}>{e.sets} × {e.reps}</span>
+          </div>
+        ))}
+      </div>
+    </div>)}
+    <div style={{ height: 14 }} />
+    <Button variant="primary" onClick={() => {
+      update(st => { st.routines.push(...routines) })
+      close(); toast(t('{0} added to your routines', t(plan.name)))
+    }}>{t('Add to my routines')}</Button>
+    <div style={{ height: 8 }} />
+  </>)
 }
 
 /* ============================ weight picker (shared: body weight + goal) ============================ */
