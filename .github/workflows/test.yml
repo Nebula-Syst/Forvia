@@ -69,6 +69,23 @@ jobs:
       - run: npm test
         working-directory: api
 
+  # nginx lists forvia-core's routes by hand: each one has to reach the service that has it.
+  # Compared with forvia-core's main, so a route moved there can fail this without a change here.
+  routes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: Nebula-Syst/forvia-core
+          path: forvia-core
+          sparse-checkout: server.js
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node web/check-routes.mjs forvia-core/server.js
+
   # A base-image bump (node, nginx, alpine) only shows up here: both images are built exactly as
   # published and have to boot and report healthy.
   image:
