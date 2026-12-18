@@ -1072,7 +1072,10 @@ const canViewAthlete = (userId, athleteUid) => {
 // Membership plans: a plan choice is an attribute of the existing membership relationship (the
 // boxMemberships row), not a new one — one plan per (boxId, userId) at a time, stored as a
 // nullable planId right on that row.
-const LIMIT_STATUSES = new Set(['booked', 'no-show']);
+// A class counts towards the monthly limit from the moment it's booked, and keeps counting once
+// the coach takes attendance: that turns 'booked' into 'attended' or 'no-show', and neither may
+// hand the slot back. Only 'cancelled', 'waitlist' and 'offered' never consumed one.
+const LIMIT_STATUSES = new Set(['booked', 'attended', 'no-show']);
 function monthlyClassUsage(boxId, userId, monthKey) {
   return db.classBookings.filter(b => {
     if (b.athleteId !== userId || !LIMIT_STATUSES.has(b.status)) return false;
