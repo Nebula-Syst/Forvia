@@ -3285,14 +3285,18 @@ const routes = {
     if (!canViewAthlete(me.id, athleteId)) return json(res, 404, { error: 'not found' });
     const days = Math.min(Math.max(parseInt(q.get('days') || '90', 10) || 90, 1), 365);
     const cutoff = Date.now() - days * 86400000;
-    const workouts = (readState(athleteId)?.workouts || [])
+    const state = readState(athleteId);
+    // Weights and volume are stored in the unit the athlete trains in and never converted, so
+    // the coach's screen has to label them with the athlete's unit, not the coach's own.
+    const unit = state?.unit === 'lb' ? 'lb' : 'kg';
+    const workouts = (state?.workouts || [])
       .filter(w => (w.end || w.start || 0) >= cutoff)
       .sort((a, b) => (b.end || b.start || 0) - (a.end || a.start || 0))
       .map(w => ({
         id: w.id, d: w.d, start: w.start, end: w.end, name: w.name, vol: w.vol || 0, prs: w.prs || [],
         entries: (w.entries || []).map(e => ({ id: e.id, target: e.target || null, sets: e.sets || [], notes: e.notes || null })),
       }));
-    json(res, 200, { workouts });
+    json(res, 200, { workouts, unit });
   },
 
   // A coach's view of an athlete's identity card — the same badges/rank/perks shown on their

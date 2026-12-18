@@ -194,7 +194,8 @@ export const boxJoin = code => api('/api/box/join', { method: 'POST', body: JSON
 export const athleteBoxes = () => api('/api/athlete/boxes').then(r => r.boxes)
 export const athleteBoxInvites = () => api('/api/athlete/box-invites').then(r => r.invites)
 export const boxInviteDecline = code => api('/api/box/invite/decline', { method: 'POST', body: JSON.stringify({ code }) })
-export const coachAthleteWorkouts = (athleteId, days) => api('/api/coach/athlete/workouts?athleteId=' + encodeURIComponent(athleteId) + (days ? '&days=' + days : '')).then(r => r.workouts)
+// { workouts, unit } — unit is the athlete's own ('kg' | 'lb'), which their numbers are stored in.
+export const coachAthleteWorkouts = (athleteId, days) => api('/api/coach/athlete/workouts?athleteId=' + encodeURIComponent(athleteId) + (days ? '&days=' + days : '')).then(r => ({ workouts: r.workouts, unit: r.unit === 'lb' ? 'lb' : 'kg' }))
 export const coachAthleteProfile = (boxId, athleteId) => api('/api/coach/athlete/profile?' + (boxId ? 'boxId=' + encodeURIComponent(boxId) + '&' : '') + 'athleteId=' + encodeURIComponent(athleteId))
 export const boxImageUrl = boxId => '/api/box/image?boxId=' + encodeURIComponent(boxId)
 

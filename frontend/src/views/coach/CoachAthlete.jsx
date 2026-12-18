@@ -32,6 +32,8 @@ export default function CoachAthlete() {
   const [profile, setProfile] = useState(null)
   const [streakTierList, setStreakTierList] = useState(null)
   const [workouts, setWorkouts] = useState(null)
+  // The athlete's unit, not the coach's own: their volume is stored in it and never converted.
+  const [unit, setUnit] = useState('kg')
   const [open, setOpen] = useState(null)
 
   const load = () => {
@@ -42,7 +44,9 @@ export default function CoachAthlete() {
     coachAthleteProfile(boxId, athleteId).then(setProfile).catch(e => toast(e.message))
   }
   useEffect(() => { load() }, [boxId, athleteId])
-  useEffect(() => { coachAthleteWorkouts(athleteId).then(setWorkouts).catch(e => toast(e.message)) }, [athleteId])
+  useEffect(() => {
+    coachAthleteWorkouts(athleteId).then(r => { setUnit(r.unit); setWorkouts(r.workouts) }).catch(e => toast(e.message))
+  }, [athleteId])
   useEffect(() => { fetchStreakTiers().then(setStreakTierList).catch(() => setStreakTierList([])) }, [])
 
   useBoxAccent(!boxId ? null : box ? activeBoxColor(box, myTheme) : cachedBoxColor(boxId, myTheme))
@@ -110,7 +114,7 @@ export default function CoachAthlete() {
                 <span className="lrow-i" style={{ '--tint': 'var(--acc)' }}><Icon name="dumbbell" /></span>
                 <span className="lrow-m">
                   <span className="lrow-t">{w.name}</span>
-                  <span className="lrow-s">{fmtDate(w.d)} · {fmtVol(w.vol)}{w.prs?.length ? ' · ' + t('{0} PR', w.prs.length) : ''}</span>
+                  <span className="lrow-s">{fmtDate(w.d)} · {fmtVol(w.vol, unit)}{w.prs?.length ? ' · ' + t('{0} PR', w.prs.length) : ''}</span>
                 </span>
                 <Icon name={open === w.id ? 'chevronDown' : 'chevronRight'} className="lrow-c" />
               </button>
