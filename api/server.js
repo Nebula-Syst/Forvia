@@ -1085,7 +1085,9 @@ function monthlyClassUsage(boxId, userId, monthKey) {
 }
 const PLAN_PERIOD_MS = 30 * 24 * 60 * 60 * 1000;
 const PLAN_GRACE_MS = 5 * 24 * 60 * 60 * 1000;
-function athletePlanInfo(boxId, userId) {
+// `monthKey` (YYYY-MM) is the month the limit is counted in: this one unless the caller is asking
+// about a class, which spends a slot of the month it is held in, not of the month it's booked in.
+function athletePlanInfo(boxId, userId, monthKey = isoOf(new Date()).slice(0, 7)) {
   const membership = db.boxMemberships.find(m => m.boxId === boxId && m.userId === userId);
   if (!membership?.planId) return null;
   const plan = db.boxPlans.find(p => p.id === membership.planId);
@@ -1097,7 +1099,7 @@ function athletePlanInfo(boxId, userId) {
   const inGrace = !expired && !!dueAt && now >= dueAt.getTime();
   const classTypes = plan.classTypes?.length ? plan.classTypes : null;
   if (plan.monthlyLimit == null && !classTypes && !expired && !inGrace) return null;
-  const usedThisMonth = plan.monthlyLimit == null ? 0 : monthlyClassUsage(boxId, userId, isoOf(new Date()).slice(0, 7));
+  const usedThisMonth = plan.monthlyLimit == null ? 0 : monthlyClassUsage(boxId, userId, monthKey);
   return {
     id: plan.id, name: plan.name, monthlyLimit: plan.monthlyLimit, usedThisMonth,
     remaining: plan.monthlyLimit == null ? null : Math.max(0, plan.monthlyLimit - usedThisMonth),
@@ -4015,6 +4017,13 @@ const routes = {
     if (!(canManageBox(me.id, boxId) || isMemberOfBox(me.id, boxId))) return json(res, 404, { error: 'not found' });
     const from = q.get('from') || isoOf(new Date());
     const to = q.get('to') || from;
+    // The schedule can span two months, each with its own count — worked out once per month.
+    const limitByMonth = new Map();
+    const limitReached = date => {
+      const month = date.slice(0, 7);
+      if (!limitByMonth.has(month)) limitByMonth.set(month, athletePlanInfo(boxId, me.id, month)?.remaining === 0);
+      return limitByMonth.get(month);
+    };
     const sessions = db.classSessions
       .filter(s => s.boxId === boxId && s.date >= from && s.date <= to)
       .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime))
@@ -4029,7 +4038,7 @@ const routes = {
           return u ? { id: u.id, name: u.name, avatarUrl: avatarUrlOf(u) } : null;
         }).filter(Boolean);
         const live = db.liveClasses.find(l => l.sessionId === s.id) || null;
-        return { ...s, booked: bookedRows.length, attendees, myStatus: mine ? mine.status : null, live };
+        return { ...s, booked: bookedRows.length, attendees, myStatus: mine ? mine.status : null, limitReached: limitReached(s.date), live };
       });
     // Box colors too — an athlete can't reach GET /api/coach/box (owner/staff only), so this is
     // the one athlete-accessible route BoxClasses.jsx has to hang its per-box accent theming off.
@@ -4057,7 +4066,7 @@ const routes = {
     // fully 'booked' row blocks a duplicate booking.
     const existing = db.classBookings.find(b => b.sessionId === session.id && b.athleteId === me.id && (b.status === 'booked' || b.status === 'waitlist' || b.status === 'offered'));
     if (existing && existing.status === 'booked') return json(res, 400, { error: 'already booked' });
-    const info = athletePlanInfo(session.boxId, me.id);
+    const info = athletePlanInfo(session.boxId, me.id, session.date.slice(0, 7));
     // An expired plan blocks everything — same reasoning as the type-restriction check right
     // below (waiting doesn't help either), checked first since it overrides both other checks.
     if (info?.expired) {
