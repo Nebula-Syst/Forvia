@@ -896,6 +896,7 @@ export default {
   'Ask for a weight on every set.': 'Pedir un peso en cada serie.',
   'For dips or pull-ups with a belt. Progression then follows the weight.': 'Para fondos o dominadas con cinturón. La progresión sigue entonces el peso.',
   'Reps per side': 'Reps por lado',
+  'Each set has its own reps: {0}. Changing them here sets the same for all.': 'Cada serie tiene sus repeticiones: {0}. Si las cambias aquí, serán iguales en todas.',
   'For lunges, single-arm rows and the like.': 'Para zancadas, remo a una mano y similares.',
   'Top of the range': 'Tope del rango',
   'Reps climb by one whenever every set was clean. Set a ceiling to add sets instead of reps forever.': 'Las reps suben de una en una cuando todas las series salen limpias. Fija un tope para añadir series en vez de reps para siempre.',

@@ -16,7 +16,7 @@
 //   · fewer sets than prescribed                       → miss
 // So a session that fell apart can never advance the load as though it had succeeded.
 
-import { modeOf, repStep } from './history.js'
+import { modeOf, repStep, repsAt, hasRepScheme } from './history.js'
 import { EXIDX } from './exercises.js'
 import { isWarmupRow } from './workout-model.js'
 
@@ -71,6 +71,9 @@ export function policyFor(cfg, routine, mode) {
   const m = mode || modeOf(cfg || {})
   const allowed = POLICIES_FOR[m] || ['off']
   const pick = (cfg && cfg.prog) || (routine && routine.prog) || (m === 'reps' ? 'linear' : 'off')
+  // Double progression moves every set through one shared rep range, which a different target per
+  // set does not have. Such an exercise adds weight once each set meets its own target.
+  if (pick === 'double' && m === 'reps' && hasRepScheme(cfg)) return 'linear'
   return allowed.includes(pick) ? pick : 'off'
 }
 
@@ -120,13 +123,14 @@ export function readSession(entry, fallback) {
   }
   const goal = target.reps || 0
   const reps = sets.map(s => (s.done ? (s.r || 0) : 0))
+  const goals = sets.map((_, i) => repsAt(target, i) || 0)   // one per set: they may differ (#90)
   return {
-    mode, goal, reps,
+    mode, goal, goals, reps,
     weight: Math.max(0, ...sets.filter(s => s.done).map(s => s.w || 0)),
     count: reps.length,                                   // the dimension bodyweight work grows (#33)
     low: reps.length ? Math.min(...reps) : 0,
     amrap: reps.length ? reps[reps.length - 1] : 0,       // Greyskull's final set
-    ok: goal > 0 && enough && reps.length > 0 && reps.every(r => r >= goal)
+    ok: goal > 0 && enough && reps.length > 0 && reps.every((r, i) => r >= goals[i])
   }
 }
 
@@ -191,6 +195,15 @@ export function nextPrescription(S, cfg, routine) {
   // *logged* weight, not the `bw` flag: a dip done with a belt has a load to progress and
   // belongs on the normal policies, and a barbell lift logged at 0 has nothing to add to.
   if (w <= 0) {
+    // Different reps per set: each one goes up by a step and the shape stays. A rep ceiling does
+    // not apply, there being no single number to compare it with.
+    if (hasRepScheme(cfg)) {
+      const n = Math.max(1, cfg.sets || cfg.repsBySet.length)
+      const now = Array.from({ length: n }, (_, i) => repsAt(cfg, i))
+      if (!last.ok) return { policy, kind: 'hold', weight: 0, repsBySet: now, why: ['Bodyweight — same target again until every set is clean.'] }
+      const up = now.map(r => r + repStep(cfg))
+      return { policy, kind: 'up', weight: 0, repsBySet: up, why: ['Bodyweight — every rep last time, so go for {0} this time.', up.join('-')] }
+    }
     const goal = last.goal || cfg.reps || 0
     if (!last.ok || goal <= 0) return { policy, kind: 'hold', weight: 0, reps: goal || undefined, why: ['Bodyweight — same target again until every set is clean.'] }
     // A ceiling turns "+1 rep forever" into a plan (issue #33). Past the top of the range the
@@ -225,7 +238,7 @@ export function nextPrescription(S, cfg, routine) {
   if (last.ok) {
     // Greyskull's final set is taken to failure: double the target reps there and you have
     // earned a double jump.
-    const dbl = policy === 'greyskull' && last.goal > 0 && last.amrap >= last.goal * 2
+    const dbl = policy === 'greyskull' && last.goal > 0 && last.amrap >= last.goals[last.goals.length - 1] * 2
     const step = dbl ? inc * 2 : inc
     return {
       policy, kind: 'up', weight: snap(w + step, inc),
@@ -252,7 +265,9 @@ export function nextPrescription(S, cfg, routine) {
  */
 export function applyPrescription(sets, p) {
   if (!p || p.kind === 'off' || p.kind === 'first') return sets
+  let work = -1
   const out = sets.map(s => {
+    if (!isWarmupRow(s)) work++
     // Never rewrite a logged set, and never rewrite a warm-up: the prescription speaks to
     // the work rows only (a ticked warm-up falling through here would be the data-loss the
     // cascade fix removed, two files over).
@@ -260,6 +275,7 @@ export function applyPrescription(sets, p) {
     const o = { ...s }
     if (p.weight != null) o.w = p.weight
     if (p.reps != null) o.r = p.reps
+    if (p.repsBySet) o.r = repsAt(p, work)
     if (p.sec != null) o.sec = p.sec
     return o
   })

@@ -124,6 +124,52 @@ export function setLabel(id, s, cfg, { effort = true } = {}) {
   }
   return `${fmtNum(s.w || 0)}×${reps}` + (effort ? effortTail(s) : '')
 }
+/* ---- a rep target per set (issue #90) ----
+ * `repsBySet` ([10, 8, 6, 4]) exists only while the sets differ; `reps` is always there too, so a
+ * config whose sets all match keeps the shape it had, and anything that only knows `reps` (an older
+ * build, an older plan file) still reads a sensible number.
+ */
+export const hasRepScheme = cfg => Array.isArray(cfg?.repsBySet) && cfg.repsBySet.length > 0
+// Target reps of set `i`. Sets past the end of the scheme repeat its last one.
+export function repsAt(cfg, i) {
+  if (!hasRepScheme(cfg)) return cfg?.reps
+  const v = cfg.repsBySet[Math.min(i, cfg.repsBySet.length - 1)]
+  return v > 0 ? v : cfg.reps
+}
+// The reps fields for a list of targets, one per set. A blank (null) is a field being retyped: it
+// is kept, so the row can stay empty meanwhile, but never becomes the plain `reps`.
+export function repFields(list) {
+  if (list.every(r => r === list[0])) return { reps: list[0], repsBySet: undefined }
+  return { reps: list.find(r => r > 0), repsBySet: list }
+}
+const repList = cfg => Array.from({ length: Math.max(1, Math.round(cfg.sets) || 1) },
+  (_, i) => (hasRepScheme(cfg) ? cfg.repsBySet[Math.min(i, cfg.repsBySet.length - 1)] : cfg.reps))
+function putReps(cfg, list) {
+  const f = repFields(list)
+  cfg.reps = f.reps
+  if (f.repsBySet) cfg.repsBySet = f.repsBySet; else delete cfg.repsBySet
+}
+// The three edits a routine row allows. They mutate `cfg`, like every other edit in a store draft.
+export function setRepsAt(cfg, i, reps) {
+  const list = repList(cfg)
+  list[i] = reps
+  putReps(cfg, list)
+}
+export function addPlannedSet(cfg) {
+  cfg.sets = (Math.round(cfg.sets) || 1) + 1
+  if (hasRepScheme(cfg)) putReps(cfg, repList(cfg))
+}
+export function removePlannedSet(cfg, i) {
+  const n = Math.round(cfg.sets) || 1
+  if (n <= 1) return
+  if (hasRepScheme(cfg)) putReps(cfg, repList(cfg).filter((_, j) => j !== i))
+  cfg.sets = n - 1
+}
+// "10", or "10-8-6-4" when the sets differ. `per` maps each number (half of it, per side).
+export function repsText(cfg, per = r => r) {
+  if (!hasRepScheme(cfg)) return String(per(cfg.reps))
+  return repList(cfg).map((_, i) => per(repsAt(cfg, i))).join('-')
+}
 // Default config for a freshly added exercise.
 export function defaultConfig(id, mode) {
   const m = mode || modeOf({ id })
@@ -144,8 +190,8 @@ export function exLine(cfg, unit) {
   if (mode === 'cardio') return `${n} × ${cfg.min || 20} min @ ${fmtNum(cfg.speed || 8)} km/h`
   if (mode === 'time') return `${n} × ${fmtSec(cfg.sec || 45)}${load}`
   // This is the line with room for it, so the split is spelled out: "3 × 16 · 8/side".
-  const split = isPerSide(cfg) ? ' · ' + t('{0}/side', fmtNum(sideReps(cfg.reps))) : ''
-  return `${n} × ${cfg.reps}${load}${split}`
+  const split = isPerSide(cfg) ? ' · ' + t('{0}/side', repsText(cfg, r => fmtNum(sideReps(r)))) : ''
+  return `${n} × ${repsText(cfg)}${load}${split}`
 }
 
 // Drop superset ids that no longer have an adjacent partner (after unlink/reorder/remove).
@@ -294,7 +340,10 @@ export function buildSets(S, cfg, options = {}) {
     // Planned sessions may use the confirmed working weight, while freestyle should reproduce
     // the load of each matching set when that option is requested.
     const w = preferLast && usable ? usable.w : (conf && conf.w > 0 ? conf.w : (usable ? usable.w : cfg.weight))
-    sets.push({ w, r: usable ? usable.r : cfg.reps, done: false })
+    // Reps planned set by set are the point of the plan, so they win over last time's; a single
+    // target keeps seeding from history as it always has.
+    const planned = hasRepScheme(cfg) && !preferLast
+    sets.push({ w, r: usable && !planned ? usable.r : repsAt(cfg, i), done: false })
   }
   return sets
 }

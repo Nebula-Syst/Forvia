@@ -4,7 +4,7 @@ import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { exOr, isCardio } from '../lib/exercises.js'
 import { t, nameFor } from '../lib/i18n.js'
-import { supersetUnits, cleanupSg, lastEntryFor, setLabel, modeOf, isBw, defaultConfig, freestyleConfig, pairAdjacent, unpairSuperset } from '../lib/history.js'
+import { supersetUnits, cleanupSg, lastEntryFor, setLabel, modeOf, isBw, defaultConfig, freestyleConfig, pairAdjacent, unpairSuperset, hasRepScheme, setRepsAt, addPlannedSet, removePlannedSet } from '../lib/history.js'
 import { Thumb } from '../components/Media.jsx'
 import { glyphPicker, exercisePicker, exConfigSheet, confirmSheet, exerciseDetailSheet } from '../sheets.jsx'
 import Icon from '../components/Icon.jsx'
@@ -15,9 +15,9 @@ import { loadOfRoutine, rankOf, MUSCLE_NAME } from '../lib/muscles.js'
 
 // One exercise's plan: same table look as the live workout (issue #64) — series/previous/
 // weight/reps, no checkbox column since nothing here is "done" yet, just prepared. Every row
-// is the same set repeated `e.sets` times (the routine has no per-row storage — see the scoped
-// decision on issue #64), so every row's cell is bound to the same field and editing any one
-// of them edits them all; the slot the checkbox used to fill instead removes that one row.
+// is the same set repeated `e.sets` times (the scoped decision on issue #64), so editing a weight,
+// a time or a speed in any row edits them all. Reps are the exception (issue #90): each row has its
+// own, for a 10-8-6-4. The slot the checkbox used to fill instead removes that one row.
 function RoutineExBlock({ e, S, onField, onAddSet, onRemoveSet, onMenu }) {
   const ex = exOr(e.id)
   const cardio = isCardio(ex.id)
@@ -35,10 +35,11 @@ function RoutineExBlock({ e, S, onField, onAddSet, onRemoveSet, onMenu }) {
     : timed ? loadCol
       : repCol
   const n = Math.max(1, Math.round(e.sets) || 1)
-  const cell = col => (
+  const valueOf = (col, j) => (col.f === 'reps' && hasRepScheme(e) ? e.repsBySet[Math.min(j, e.repsBySet.length - 1)] : e[col.f])
+  const cell = (col, j) => (
     <div className={'setcell ' + (col === col1 ? 'w' : 'r') + (col.ghost ? ' wghost' : '')}>
-      {!col.ghost && <NumberField decimal={col.dec} value={e[col.f] ?? ''}
-        onChange={v => onField(col.f, v)} className="setval" maxLength={6} />}
+      {!col.ghost && <NumberField decimal={col.dec} value={valueOf(col, j) ?? ''}
+        onChange={v => onField(col.f, v, j)} className="setval" maxLength={6} />}
     </div>
   )
   return <>
@@ -60,9 +61,9 @@ function RoutineExBlock({ e, S, onField, onAddSet, onRemoveSet, onMenu }) {
         return <div key={j} className="setrow">
           <div className="n-wrap"><div className="n">{j + 1}</div></div>
           <div className="prev">{prev ? setLabel(e.id, prev, last.target, { effort: false }) : '—'}</div>
-          {cell(col1)}
-          {cell(col2)}
-          <button className="chk" aria-label={t('Remove set')} disabled={n <= 1} onClick={onRemoveSet}><Icon name="trash" /></button>
+          {cell(col1, j)}
+          {cell(col2, j)}
+          <button className="chk" aria-label={t('Remove set')} disabled={n <= 1} onClick={() => onRemoveSet(j)}><Icon name="trash" /></button>
         </div>
       })}
       <div style={{ height: 8 }} />
@@ -111,6 +112,7 @@ export default function RoutineEdit() {
   if (!r) return null
 
   const edit = fn => update(s => { fn(s.routines.find(x => x.id === id).ex) })
+  const setField = (i, f, v, row) => edit(x => { if (f === 'reps') setRepsAt(x[i], row, v); else x[i][f] = v })
   const pairAt = (first, second) => edit(x => x.splice(0, x.length, ...pairAdjacent(x, first, second)))
   const unpairAt = i => edit(x => x.splice(0, x.length, ...unpairSuperset(x, i)))
   const replaceExercise = (i, newEx) => edit(x => {
@@ -215,17 +217,17 @@ export default function RoutineEdit() {
             {u.map((idx, k) => <div key={idx} className="ss-ex">
               {k > 0 && <div className="ss-amp">+</div>}
               <RoutineExBlock e={r.ex[idx]} S={S}
-                onField={(f, v) => edit(x => { x[idx][f] = v })}
-                onAddSet={() => edit(x => { x[idx].sets = (Math.round(x[idx].sets) || 1) + 1 })}
-                onRemoveSet={() => edit(x => { x[idx].sets = Math.max(1, (Math.round(x[idx].sets) || 1) - 1) })}
+                onField={(f, v, row) => setField(idx, f, v, row)}
+                onAddSet={() => edit(x => addPlannedSet(x[idx]))}
+                onRemoveSet={row => edit(x => removePlannedSet(x[idx], row))}
                 onMenu={() => openExerciseMenu(idx)} />
             </div>)}
           </div>
         ) : (
           <RoutineExBlock e={r.ex[u[0]]} S={S}
-            onField={(f, v) => edit(x => { x[u[0]][f] = v })}
-            onAddSet={() => edit(x => { x[u[0]].sets = (Math.round(x[u[0]].sets) || 1) + 1 })}
-            onRemoveSet={() => edit(x => { x[u[0]].sets = Math.max(1, (Math.round(x[u[0]].sets) || 1) - 1) })}
+            onField={(f, v, row) => setField(u[0], f, v, row)}
+            onAddSet={() => edit(x => addPlannedSet(x[u[0]]))}
+            onRemoveSet={row => edit(x => removePlannedSet(x[u[0]], row))}
             onMenu={() => openExerciseMenu(u[0])} />
         )}
       </div>
