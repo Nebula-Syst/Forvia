@@ -1,5 +1,8 @@
 # Changelog
 
+> Closed at v1.2.9. Every later version is described in the
+> [GitHub releases](https://github.com/Nebula-Syst/Forvia/releases).
+
 ## v1.2.9 — 2026-08-23
 
 If you run Forvia for other people, you have had no way to answer "who signed in, and when?" —

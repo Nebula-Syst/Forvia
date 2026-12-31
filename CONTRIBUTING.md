@@ -7,7 +7,7 @@ to keep it that way — easy to read, easy to self-host.
 
 ```
 frontend/  React + Vite app (src/views, src/components, src/store, src/lib). Builds to static files.
-api/       backend — server.js (Node, no framework), one dependency (@simplewebauthn/server).
+api/       backend — server.js (Node, no framework). Accounts and sync are in forvia-core.
 web/       nginx.conf.template (serves app, proxies /api to api/core-api).
 docker/    dev/ local compose + run.sh · prod/ the Dockerfiles published to GHCR.
 media/     exercise img/gif (gitignored, fetched at runtime).
@@ -30,8 +30,8 @@ cd frontend && npm test
 ## Guidelines
 
 - **Keep it dependency-light.** The frontend uses React + Router + Zustand and nothing else;
-  new deps (front or back) are a hard sell. `api/` has two (`@simplewebauthn/server` for passkeys,
-  `web-push` for notifications) — keep it near that.
+  new deps (front or back) are a hard sell. `api/` has three (`pg`, `stripe`, `ws`) — keep it near
+  that.
 - **Match the style.** Small components, clear names, comments only where the "why" isn't obvious.
   State lives in the Zustand store (`src/store`); pure helpers in `src/lib`.
 - **Don't commit** the exercise media (`media/`) or `data/` — they're gitignored.
@@ -62,15 +62,15 @@ cd frontend && npm test
 
 GitHub Discussions isn't used here, so questions and ideas are issues too — just labelled, so
 nobody mistakes a question for agreed-on work. An answered question is worth more than the same
-answer in a chat log: the next person searching "passkey login fails behind my reverse proxy"
+answer in a chat log: the next person searching "login fails behind my reverse proxy"
 finds it. That is the one thing the Discord can't do, so if an answer there turns out to be worth
 keeping, it belongs in an issue afterwards.
 
 ## Reporting bugs
 
 Open an issue with: what you did, what you expected, what happened, and your browser/OS. If it's
-about login/passkeys, include your `RP_ID`/`ORIGIN` (not the `data/` contents) — most login
-issues are an origin mismatch.
+about login, include your `ORIGIN` (never your `.env` or data) — most login issues are an origin
+mismatch. Vulnerabilities go through [SECURITY.md](SECURITY.md) instead.
 
 By contributing to this repository you agree your work is licensed under the project's
 [PolyForm Noncommercial License 1.0.0](LICENSE) — see [NOTICE.md](NOTICE.md) for the split with

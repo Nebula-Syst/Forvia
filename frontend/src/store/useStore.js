@@ -12,6 +12,7 @@ import { checkNowForCheatReveal } from '../lib/anticheatWatch.js'
 import { wsConnect, wsDisconnect } from '../lib/ws.js'
 import { athleteRoutineAssignments, athleteApplyAssignment } from '../lib/api.js'
 import { uid } from '../lib/format.js'
+import { mergeState, stampChanges } from '../lib/sync-merge.js'
 
 const KEY = 'gym_state_v1'
 export const DEF = {
@@ -107,7 +108,9 @@ export const DEF = {
   // a fast in progress; ending one moves it into `log` as {id, start, end} (ms timestamps).
   // goalHours is the target fasting window (16 for a 16:8 protocol, etc.), independent of any
   // particular day so it keeps applying fast after fast until changed.
-  fasting: { goalHours: 16, active: null, log: [] }
+  fasting: { goalHours: 16, active: null, log: [] },
+  // When each item above last changed or was deleted, kept by update() — see lib/sync-merge.js.
+  sync: {}
 }
 const clone = o => JSON.parse(JSON.stringify(o))
 
@@ -176,13 +179,21 @@ export const useStore = create((set, get) => {
     user: (() => { try { return JSON.parse(localStorage.getItem('gym_user')) || null } catch { return null } })(),
     ready: false,
 
-    // Mutate a draft of S via producer fn, then persist + schedule sync.
+    // Mutate a draft of S via producer fn, then persist + schedule sync. push:false is for adopting
+    // what the server sent: it isn't this device's edit, so it isn't stamped as one either.
     update(mut, push = true) {
       const S = clone(get().S)
       mut(S)
+      if (push) S.sync = stampChanges(get().S, S)
       persist(S, push)
     },
     replaceState(S, push = false) { persist(clone(S), push) },
+
+    // Replaces everything with a backup file's contents. An update(), so what the backup lacks counts
+    // as deleted and the next sync doesn't bring it back.
+    importBackup(data) {
+      get().update(s => { for (const k of Object.keys(s)) delete s[k]; Object.assign(s, clone(DEF), data) })
+    },
 
     isGuest: () => localStorage.getItem('gym_guest') === '1',
     setGuest(v) { if (v) localStorage.setItem('gym_guest', '1'); else localStorage.removeItem('gym_guest'); set({}) },
@@ -250,6 +261,14 @@ export const useStore = create((set, get) => {
       })
     },
 
+    // Days saved with Forvia Coin are added by the server. This device has to know about them
+    // before its next push, which sends the whole state. Only ever adds, and needs no push itself.
+    adoptStreakSaves(days) {
+      const known = get().S.streakSaves || []
+      const missing = (days || []).filter(d => !known.includes(d))
+      if (missing.length) get().update(s => { s.streakSaves = [...known, ...missing].sort() }, false)
+    },
+
     async pushState() {
       if (!get().user) return
       clearTimeout(pushTm)
@@ -264,6 +283,13 @@ export const useStore = create((set, get) => {
         // what was sent.
         if (res?.workouts) get().update(s => { s.workouts = res.workouts; s.deletedWorkoutIds = res.deletedWorkoutIds || [] }, false)
         if (res?.foodDiary) get().update(s => { s.foodDiary = res.foodDiary; s.deletedFoodEntryIds = res.deletedFoodEntryIds || [] }, false)
+        get().adoptStreakSaves(res?.streakSaves)
+        // Same for everything else. This device's copy goes second, so whatever was edited or
+        // deleted during the round-trip is newer and stays.
+        if (res?.merged) {
+          const S = clone(get().S)
+          persist(Object.assign(clone(DEF), mergeState(res.merged, S)), false)
+        }
         // Catches every XP source that only ever goes through the debounced auto-save (the
         // bodyweight goal bonus, mainly) — the workout-finish path already checks explicitly
         // right after its own pushState (see sheets.jsx), but this covers the rest so a level-up

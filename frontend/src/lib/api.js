@@ -93,7 +93,8 @@ export const pinPR = (workoutId, exerciseId) => api('/api/social/pin-pr', { meth
 export const confirmPrestige = () => api('/api/prestige', { method: 'POST' }).then(r => r.user)
 export const tasksToday = () => api('/api/tasks/today').then(r => r.tasks)
 export const adsStatus = () => api('/api/ads/status')
-export const redeemCoins = item => api('/api/ads/redeem', { method: 'POST', body: JSON.stringify({ item }) }).then(r => r.user)
+// {user, streakSaves?} — streakSaves only for 'streak-save', see useStore's adoptStreakSaves.
+export const redeemCoins = item => api('/api/ads/redeem', { method: 'POST', body: JSON.stringify({ item }) })
 export const adminTasks = () => api('/api/admin/tasks')
 export const adminTaskAdd = (name, desc, points, criteria) => api('/api/admin/tasks', { method: 'POST', body: JSON.stringify({ name, desc, points, criteria }) }).then(r => r.task)
 export const adminTaskRemove = id => api('/api/admin/tasks/remove', { method: 'POST', body: JSON.stringify({ id }) })
@@ -191,6 +192,8 @@ export const coachCreateInvite = boxId => api('/api/coach/box/invite', { method:
 export const coachRevokeInvite = (boxId, code) => api('/api/coach/box/invite/revoke', { method: 'POST', body: JSON.stringify({ boxId, code }) })
 export const boxJoin = code => api('/api/box/join', { method: 'POST', body: JSON.stringify({ code }) }).then(r => r.box)
 export const athleteBoxes = () => api('/api/athlete/boxes').then(r => r.boxes)
+export const athleteBoxInvites = () => api('/api/athlete/box-invites').then(r => r.invites)
+export const boxInviteDecline = code => api('/api/box/invite/decline', { method: 'POST', body: JSON.stringify({ code }) })
 export const coachAthleteWorkouts = (athleteId, days) => api('/api/coach/athlete/workouts?athleteId=' + encodeURIComponent(athleteId) + (days ? '&days=' + days : '')).then(r => r.workouts)
 export const coachAthleteProfile = (boxId, athleteId) => api('/api/coach/athlete/profile?' + (boxId ? 'boxId=' + encodeURIComponent(boxId) + '&' : '') + 'athleteId=' + encodeURIComponent(athleteId))
 export const boxImageUrl = boxId => '/api/box/image?boxId=' + encodeURIComponent(boxId)

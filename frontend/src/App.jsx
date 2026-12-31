@@ -177,6 +177,7 @@ function Shell() {
       wsOn('social:follow', msg => useUI.getState().toast(t('{0} started following you', msg.name))),
       wsOn('social:like', msg => useUI.getState().toast(t('{0} liked your workout', msg.name))),
       wsOn('social:comment', msg => useUI.getState().toast(t('{0} commented on your workout', msg.name))),
+      wsOn('box:invited', msg => useUI.getState().toast(t('{0} invited you to {1} — open Box to answer', msg.coachName, msg.boxTitle))),
     ]
     return () => offs.forEach(off => off())
   }, [user?.id])

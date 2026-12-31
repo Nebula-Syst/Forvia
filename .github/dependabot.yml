@@ -21,6 +21,10 @@ updates:
       interval: monthly
     open-pull-requests-limit: 3
     groups:
+      # Every vulnerability fix in one PR. nebula-actions recognises the "-security" suffix.
+      frontend-security:
+        applies-to: security-updates
+        patterns: ['*']
       # Routine bumps arrive as one PR. Runtime and build tooling move together anyway (a Vite
       # bump usually wants its plugin bumped), and splitting them doubles the review without
       # splitting the risk.
@@ -49,6 +53,10 @@ updates:
       interval: monthly
     open-pull-requests-limit: 3
     groups:
+      # Every vulnerability fix in one PR. nebula-actions recognises the "-security" suffix.
+      api-security:
+        applies-to: security-updates
+        patterns: ['*']
       api:
         patterns: ['*']
         update-types: ['minor', 'patch']

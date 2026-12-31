@@ -1,21 +1,12 @@
-# Runs on pull requests too — the other two workflows only fire on push to main, so
-# contributed changes used to reach main without anything ever having been run.
+# Called by ci.yml on every push to main and every pull request.
 name: Tests
 
-# No path filters: these are the required checks dependency PRs auto-merge through
-# (dependabot-automerge.yml), and a required check that never runs leaves a PR waiting forever.
+# These are the checks dependency PRs auto-merge through.
 on:
-  pull_request:
-  push:
-    branches: [main]
-  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
-
-concurrency:
-  group: test-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   test:
@@ -77,6 +68,23 @@ jobs:
         working-directory: api
       - run: npm test
         working-directory: api
+
+  # nginx lists forvia-core's routes by hand: each one has to reach the service that has it.
+  # Compared with forvia-core's main, so a route moved there can fail this without a change here.
+  routes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: Nebula-Syst/forvia-core
+          path: forvia-core
+          sparse-checkout: server.js
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node web/check-routes.mjs forvia-core/server.js
 
   # A base-image bump (node, nginx, alpine) only shows up here: both images are built exactly as
   # published and have to boot and report healthy.

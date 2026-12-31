@@ -1,6 +1,6 @@
 {
   "name": "gym-api",
-  "version": "1.41.2",
+  "version": "1.42.4",
   "private": true,
   "type": "module",
   "main": "server.js",
@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "pg": "^8.23.1",
-    "stripe": "^23.2.0",
-    "ws": "^8.23.1"
+    "stripe": "^23.3.0",
+    "ws": "^8.23.2"
   }
 }

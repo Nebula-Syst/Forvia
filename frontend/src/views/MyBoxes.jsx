@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
-import { athleteBoxes, athleteCoaches, athleteLeaveCoach, boxJoin, boxImageUrl } from '../lib/api.js'
+import { athleteBoxes, athleteBoxInvites, athleteCoaches, athleteLeaveCoach, boxJoin, boxInviteDecline, boxImageUrl } from '../lib/api.js'
 import { tintInk } from '../lib/format.js'
 import { t } from '../lib/i18n.js'
 import Icon from '../components/Icon.jsx'
@@ -46,12 +46,21 @@ export default function MyBoxes() {
   const refreshPending = useStore(s => s.refreshPendingAssignments)
   const [boxes, setBoxes] = useState(null)
   const [coaches, setCoaches] = useState(null)
+  const [invites, setInvites] = useState(null)
 
-  const load = () => { athleteBoxes().then(setBoxes).catch(e => toast(e.message)); athleteCoaches().then(setCoaches).catch(e => toast(e.message)) }
+  const load = () => {
+    athleteBoxes().then(setBoxes).catch(e => toast(e.message))
+    athleteCoaches().then(setCoaches).catch(e => toast(e.message))
+    athleteBoxInvites().then(setInvites).catch(e => toast(e.message))
+  }
   useEffect(() => { load(); refreshPending() }, [])
 
   const apply = a => applyAssignment(a).then(() => toast(t('Added to your routines'))).catch(e => toast(e.message))
   const leaveCoach = c => athleteLeaveCoach(c.id).then(() => { toast(t('Left {0}', c.name)); load() }).catch(e => toast(e.message))
+
+  // A coach added me by @username — nothing is shared with that box until I accept here.
+  const acceptInvite = i => boxJoin(i.code).then(() => { toast(t('Joined!')); load() }).catch(e => toast(e.message))
+  const declineInvite = i => boxInviteDecline(i.code).then(() => { toast(t('Invitation declined')); load() }).catch(e => toast(e.message))
 
   const openBox = b => nav('/box/' + b.id + '/classes', { state: { title: b.title } })
   const openJoin = () => openSheet(close => <JoinBoxSheet close={close} onJoined={load} />)
@@ -62,6 +71,24 @@ export default function MyBoxes() {
       <div style={{ flex: 1, marginLeft: 8 }}><h1 style={{ margin: 0 }}>{t('Box')}</h1></div>
       <button className="iconbtn" onClick={openJoin} aria-label={t('Join a box')}><Icon name="plus" /></button>
     </div>
+
+    {!!invites?.length && (
+      <Section title={t('Box invitations')}>
+        <div className="lrow-list">
+          {invites.map(i => (
+            <div key={i.code} className="lrow">
+              <span className="lrow-i" style={{ '--tint': 'var(--indigo)' }}><Icon name="shield" /></span>
+              <span className="lrow-m">
+                <span className="lrow-t">{i.boxTitle}</span>
+                <span className="lrow-s">{t('Coach: {0}', i.coachName || '?')} · {t('Your coach will see your workouts if you accept.')}</span>
+              </span>
+              <Button size="sm" variant="primary" style={{ width: 'auto' }} onClick={() => acceptInvite(i)}>{t('Accept')}</Button>
+              <button className="iconbtn" style={{ color: 'var(--red)' }} onClick={() => declineInvite(i)} aria-label={t('Decline')}><Icon name="xmark" /></button>
+            </div>
+          ))}
+        </div>
+      </Section>
+    )}
 
     {!!pending?.length && (
       <Section title={t('From your coach')}>

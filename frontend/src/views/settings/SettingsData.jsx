@@ -14,7 +14,7 @@ export default function SettingsData() {
   const nav = useNavigate()
   const S = useStore(s => s.S)
   const user = useStore(s => s.user)
-  const { replaceState, resetDemo } = useStore()
+  const { replaceState, importBackup, resetDemo } = useStore()
   const toast = useUI(s => s.toast)
   const importAppInput = useRef(null)
   const importBackupInput = useRef(null)
@@ -47,7 +47,7 @@ export default function SettingsData() {
       confirmSheet({
         title: t('Import backup?'), message: t('This replaces all current data with the backup file.'),
         confirmText: t('Import backup'), danger: true,
-        onConfirm: () => { replaceState(Object.assign({}, DEF, data)); toast(t('Backup imported')); nav('/home') },
+        onConfirm: () => { importBackup(data); toast(t('Backup imported')); nav('/home') },
       })
     }
     rd.onerror = () => toast(t('Import failed: {0}', t('Could not read that file')))

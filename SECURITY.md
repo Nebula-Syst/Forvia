@@ -1,79 +1,50 @@
 # Security policy
 
-Forvia is a self-hosted app: you run the server, you hold the data. This file says which
-versions get fixes, how to report something privately, and — the part most people actually
-need — what the app protects you from and what it doesn't.
+Forvia is a self-hosted app: you run the server, you hold the data. This file says which versions get
+fixes, how to report something privately, and what the app protects you from and what it doesn't.
+
+It covers this repository and [forvia-core](https://github.com/Nebula-Syst/forvia-core), which holds
+accounts, sessions and data sync.
 
 ## Supported versions
 
-Only the **latest release**. Releases are semver tags (`v1.0.0` → `v1.2.3`, see
-[CHANGELOG.md](CHANGELOG.md)); there is no LTS or maintenance branch and older tags are never
-patched. A fix ships in the next release and in the `latest` images in GitLab's registry.
-
-Updating a self-hosted instance:
-
-```bash
-git pull && docker compose pull && docker compose up -d
-```
+Only the **latest release** of each repository. Older ones are never patched: a fix ships in the next
+release. See [how to update](docs/SELF_HOSTING.md#8-updating).
 
 ## Reporting a vulnerability
 
-The project lives on GitLab. It has no security-advisory workflow on the free tier, but it does
-have **confidential issues**, and that is the private channel: open an issue at
-<https://gitlab.com/DuarteSantos8/forvia/-/issues/new> and tick **"This issue is confidential"**
-*before* you submit. A confidential issue is readable only by project members — you'll see it,
-I'll see it, nobody else will, and it stays that way if it is later closed.
+Use GitHub's private reporting, for either repository:
+**<https://github.com/Nebula-Syst/Forvia/security/advisories/new>**. Only the maintainers can read it.
 
-If you'd rather not put the details in GitLab at all, open a confidential issue saying only
-*"I need an address for a security report"* — no details, no repro, no version — and you'll get
-one back within a couple of days.
+Please don't describe a vulnerability in a public issue or in the Discord if it can be used against
+other people's instances. Anything else, such as a crash on your own server, is fine as an issue.
 
-> The GitHub repo and its private vulnerability reporting are gone with the suspended account;
-> `github.com/DuarteSantos8/Forvia/security/advisories/new` no longer resolves.
+Useful in a report: the version or commit, what sits in front of the app, steps to reproduce, and what
+an attacker gets out of it.
 
-Please don't put a working exploit in a *non-confidential* issue if it can be used against other
-people's instances — and not in the Discord either, which is a public room. Everything else (a crash you can only trigger on your own box, a scanner warning)
-is fine as a normal issue.
-
-Useful in a report: the version or commit, whether you're running the prebuilt images or a
-source build, your `RP_ID`/`ORIGIN` and what sits in front of the app, steps to reproduce, and
-what an attacker gets out of it.
-
-**On response times:** this is a hobby project maintained by one person alongside school. There
-is no SLA and no bounty. Expect days rather than hours, and longer during exam periods. If a
-week goes by with no reply, comment on the advisory thread — it's more likely to be a missed
-notification than a decision. If a report goes unfixed and you want to disclose publicly, say so
-in the thread; there's no objection, and no request to sit on it indefinitely.
+There is no guaranteed response time and no bounty. If a week goes by with no reply, comment on the
+report: it is more likely a missed notification than a decision.
 
 ## In scope
 
-- **`api/server.js`** — forging or replaying a session cookie, bypassing passkey verification,
-  reading or writing another user's data through `/api/data`, reaching `/api/admin/*` without
-  being an admin, or creating a profile without a valid code while `INVITE_ONLY=1`.
-- **Frontend** — XSS in the React app, or anything that lets a page on another origin read or
-  change a signed-in user's data.
-- **Shipped deployment config** — `docker-compose.yml`, `web/nginx.conf`, the two Dockerfiles:
-  a default that exposes something a self-hoster wouldn't expect to be exposed.
-- **The published images** `registry.gitlab.com/duartesantos8/forvia/api` and `/web`.
+- **The servers** (`api/server.js` and forvia-core's `server.js`): forging or replaying a session,
+  getting past the password check or its limits, reading or writing another user's data, reaching
+  `/api/admin/*` without being an admin, reaching `/internal/*` from outside, or creating an account
+  without a valid code while `INVITE_ONLY=1`.
+- **The frontend**: XSS, or anything that lets another site read or change a signed-in user's data.
+- **The shipped deployment files**: a default that exposes something a self-hoster wouldn't expect.
+- **The published images** `ghcr.io/nebula-syst/forvia-api`, `forvia-web` and `forvia-core`.
 
 ## Out of scope
 
-- Anything that already assumes access to the host, to `./data`, or to the Docker socket. The
-  operator is trusted by design — see the security model below.
-- Admins reading their users' workout history. That is the documented purpose of the admin
-  dashboard, not a leak.
-- **Missing rate limiting**, brute force, or "I sent 100k requests and it got slow". The app
-  has no rate limiting at all and doesn't pretend to; that belongs in the reverse proxy you put
-  in front of it. Genuine amplification (one small request causing unbounded work) *is* in scope.
-- **Missing security headers** (CSP, HSTS, X-Frame-Options) — `web/nginx.conf` sets none; TLS
-  and headers are the reverse proxy's job. A concrete attack that headers would have stopped is
-  still worth reporting.
-- Instances served over plain `http://` on a LAN IP. Unsupported: passkeys don't work there and
-  the session cookie isn't marked `Secure`.
-- Scanner output with no working exploit, and `npm audit` findings in build-time
-  devDependencies (Vite, Vitest, Capacitor CLI) that never reach a running instance.
-- The GitLab Pages demo build — it has no backend at all, everything stays in that browser.
-- Third-party content: the exercise image/GIF dataset and the CDN it's fetched from.
+- Anything that assumes access to the host, the database, the data volume or the Docker socket.
+- Admins reading their users' workout history: that is what the dashboard is for.
+- Sending a lot of requests to make it slow. One small request that causes unbounded work *is* in scope.
+- Missing security headers (CSP, HSTS…). TLS and headers are the reverse proxy's job, but an attack they
+  would have stopped is worth reporting.
+- Instances served over plain `http://` outside `localhost`.
+- Scanner output with no working exploit, and `npm audit` findings in build-time dependencies.
+- Third-party content: the exercise images and GIFs, and where they are downloaded from.
 
 ## Security model
 
@@ -81,97 +52,34 @@ Read this before hosting Forvia for anyone other than yourself.
 
 ### What it does
 
-- **Passkeys only.** No passwords, no email addresses, no reset flow. Registration and login are
-  verified server-side by `@simplewebauthn/server` against `expectedOrigin: ORIGIN` and
-  `expectedRPID: RP_ID`, and the authenticator's signature counter is stored and updated on every
-  login (`api/server.js:382-432`, `api/server.js:443-492`).
-- **Sessions are a signed cookie.** `gymsid` carries `<uid>:<expiry>:<version>` plus an
-  HMAC-SHA256 tag over it, compared in constant time (`api/server.js:153-166`). The key is 32
-  random bytes generated on first run and written to `./data/secret` with mode `0600`
-  (`api/server.js:39-41`). The cookie is `HttpOnly` and `SameSite=Lax`, and gets `Secure` **only
-  when `ORIGIN` starts with `https:`** (`api/server.js:34`, `api/server.js:205-208`).
-- **Any user can end every session they have.** `POST /api/logout/all` increments that account's
-  session version, and every authenticated request checks the version in the cookie against the
-  one on the user record (`api/server.js:172`, `api/server.js:192-193`), so every cookie ever
-  issued for the account — on every device, including a copy someone walked off with — stops
-  verifying at once. Passkeys are untouched; signing back in works immediately.
-- **Data is isolated per user by the session's uid.** `GET`/`PUT /api/data` only ever touch
-  the caller's own row in Postgres's `user_state` table (`api/db.js`); no route lets a normal
-  user name another user.
-- **Disabling an account takes effect immediately.** Every authenticated request and every login
-  is rejected for a disabled user (`api/server.js:189`, `api/server.js:488`).
-- **There is an activity log.** Sign-ins, sign-outs, failed and refused attempts, and every admin
-  action are appended to the `audit_log` table in Postgres, and shown in the admin
-  dashboard. It is on by default (`AUDIT_LOG=0` disables it) and capped at `AUDIT_MAX` events /
-  `AUDIT_DAYS` days. Clearing it from the dashboard is itself recorded and the event ids keep
-  counting, so an erased stretch always leaves a visible gap.
+- **Email and password.** Passwords are stored as scrypt hashes with a random salt each, and need 8
+  characters or more. A reset link works once and for an hour, and using it ends every session.
+- **Attempts are limited** to sign in, sign up, ask for a reset or confirm the current password. The
+  limits are kept in memory, so a restart clears them.
+- **Sessions are a signed cookie**, `HttpOnly` and `SameSite=Lax`, and `Secure` when `ORIGIN` starts with
+  `https:`. Each one is also a record on the server: people can see their devices in Settings and end one
+  or all of them. They last 90 days by default (`SESSION_DAYS`).
+- **Each user's data is theirs.** Sync only ever reads and writes the session's own account.
+- **Disabling an account takes effect at once**, on every device.
+- **There is an activity log** of sign-ins, failed attempts and admin actions. Clearing it is recorded too.
 
 ### What it does not do
 
-- **Nothing in Postgres (or `./data`) is encrypted.** The database holds users, invite codes, the
-  social graph, the daily-task catalog and every user's complete workout history and body-weight
-  log; `./data` still holds the session-cookie key (`secret`), VAPID push keys, and uploaded
-  photos. Anyone who can read the `pgdata` volume or that folder — you, whoever holds the
-  backups, whoever gets into the host — can read every user's data, and with `secret` can mint a
-  valid session cookie for any account. **If you host Forvia for other people, they are trusting
-  you exactly as much as they'd trust any server operator.** With the activity log on, that
-  includes everyone's sign-in times — worth remembering before a `pg_dump` or an archive of
-  `./data` goes somewhere you don't run.
-- **Admins can read everything.** A user listed in `ADMIN_UIDS` (or with an employee type set from
-  the admin dashboard) gets every user's full history and body weight, can disable accounts, and
-  can create or revoke invite codes. Off by default — a fresh instance has no admin.
-- **Sessions can't be revoked one device at a time.** Revocation is per *account*, not per
-  session: `POST /api/logout/all` kills all of them at once and there is no device list to pick
-  from. `POST /api/logout` on its own only clears the cookie in that one browser
-  (`api/server.js:498-502`) — a copy taken beforehand keeps working. Sessions last **90 days** by
-  default, settable with `SESSION_DAYS` (`api/server.js:31`); each cookie carries the lifetime it
-  was issued with, so changing the setting doesn't reach cookies that are already out. Deleting
-  `./data/secret` and restarting still works as the instance-wide reset, and disabling an account
-  still locks out one user completely.
-- **CSRF protection is `SameSite=Lax` and nothing else.** There are no CSRF tokens.
-- **User verification is preferred, not required.** Both handshakes pass
-  `requireUserVerification: false` (`api/server.js:396`, `api/server.js:465`), so a passkey
-  released without a biometric or PIN is still accepted. In practice: unlocked device ≈ account
-  access.
-- **One passkey per profile, and no recovery.** Every successful registration creates a *new*
-  profile (`api/server.js:421-430`); there is no route to attach a second passkey to an existing
-  one, and no email or reset path. Lose the passkey and that profile is unreachable — only direct
-  surgery on `./data` gets it back.
-- **Disabling someone isn't a ban.** They can still register a fresh profile with a new passkey
-  unless `INVITE_ONLY=1` is set. It also makes them near-invisible in the activity log: a disabled
-  account is refused at the session check, so nothing it does produces an entry except the failed
-  sign-ins it keeps attempting.
-- **HTTPS is required and the app doesn't provide it.** The API container speaks plain HTTP and
-  nginx listens on `:80` (`web/nginx.conf`); TLS is your reverse proxy's job. Without it,
-  browsers won't do passkeys at all (except on `http://localhost`) and the session cookie is sent
-  in the clear.
-- **No rate limiting anywhere.** Nothing throttles logins, registrations or writes, and
-  `POST /api/register/options` still answers whether an invite code is valid
-  (`api/server.js:360`), so an invite-only instance on the open internet should have a rate limit
-  in front of it. New invite codes are 16 hex characters — 64 bits (`api/server.js:668`) — which
-  makes guessing one impractical even unthrottled; codes generated by earlier versions are 8
-  characters / 32 bits and still work, so revoke and reissue any that are still unused. The only
-  hard limit
-  in the app is a 5 MB request body (`api/server.js:32`).
-- **The activity log is not an audit archive, and it records less than you might assume.** No IP
-  address unless you set `AUDIT_IP` (`net` truncates to a /24 or /48; the default is `off`, and
-  when it is on the address is taken from `CF-Connecting-IP`, `X-Forwarded-For` or `X-Real-IP` and
-  is therefore only as trustworthy as the proxy in front of you), never
-  the browser's user-agent, and never the passkey id behind a failed sign-in — that id is a stable
-  handle for one device, and storing it would let an admin follow an unknown device from attempt
-  to attempt. So a failed sign-in from a passkey this instance doesn't know is recorded as a time
-  and nothing else. Retention is a cap, not an archive: old events are dropped, not exported. Any
-  admin can clear the whole log from the dashboard. And four of the paths that write to it —
-  the invite check on `POST /api/register/options`, and the expired-challenge and unknown-passkey
-  branches of the register/login handshakes — are reachable **without a session**, so with no rate
-  limit in front (see below) anyone can fill the log with noise. It is one small capped-table
-  insert per event, never a rewrite of the users/workouts tables, so the cost is a log full of
-  noise rather than a full disk or a slow server.
-- **A few endpoints answer without a session:** `/api/health` (which includes the total user
-  count), `/api/config` (whether invite-only is on), `/api/push/public-key`, and the
-  register/login handshakes.
-- **Changing `RP_ID` invalidates every existing passkey.** They were bound to the old hostname
-  and will fail verification against the new one. The data stays on disk but is unreachable until
-  each user registers again — as a *new* profile. Choose your hostname before anyone registers.
-- **Guest mode never reaches the backend.** That data lives unencrypted in the browser's
-  `localStorage` and is gone when the browser storage is cleared.
+- **Nothing is encrypted at rest.** Whoever can read the database, the `forvia-data` volume or a backup
+  can read everyone's data, and with the `secret` file in that volume can sign in as anyone. If you host
+  Forvia for other people, they are trusting you.
+- **Admins can read everything**: every user's history and body weight. They can also set someone's
+  password. A fresh instance has no admin.
+- **The two services trust each other completely.** `INTERNAL_SECRET` is all that protects `/internal/*`.
+  Set your own, and don't publish those ports: nginx never forwards that path.
+- **CSRF protection is `SameSite=Lax`.** There are no CSRF tokens.
+- **Changing a password doesn't end the other sessions.** Use "Sign out everywhere" for that.
+- **There is no second factor**, and an email address is not verified before the account works.
+- **Disabling someone isn't a ban.** They can register again unless `INVITE_ONLY=1` is set.
+- **It doesn't provide HTTPS.** Without a proxy that does, passwords travel in the clear.
+- **Addresses come from headers** (`CF-Connecting-IP`, `X-Forwarded-For`, `X-Real-IP`), so they are as
+  trustworthy as your proxy. Set `CLIENT_IP_HEADER` if clients could forge them.
+- **Some endpoints answer without a session**, such as `/api/health`, which includes the number of users,
+  `/api/config` and the sign-in ones.
+- **Guest mode never reaches the server.** Its data lives unencrypted in that browser and is gone when the
+  browser's storage is cleared.

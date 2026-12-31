@@ -7,8 +7,8 @@
 **A self-hosted gym & body-weight tracker you actually own.**
 
 Plan your week, run guided workouts, track every set and your body weight over time —
-on your phone, synced across devices, behind your own passkey login.
-No account on someone else's server, no subscription, no ads. Just `docker compose up`.
+on your phone, synced across devices, behind your own login.
+No account on someone else's server, no subscription. Just Docker.
 
 <br>
 
@@ -54,8 +54,8 @@ packaging, docs and site around it.
 
 Most workout apps lock your data behind a login on their servers, nag you to upgrade, or
 disappear when the startup does. Forvia is the opposite: **it runs on your box, your data
-stays in a folder you control, and it's yours to fork.** It still feels modern — installable
-as a home-screen app, passkey sign-in, offline support, sync across your phone and laptop.
+stays on hardware you control, and it's yours to fork.** It still feels modern — installable
+as a home-screen app, offline support, sync across your phone and laptop.
 
 ## Features
 
@@ -81,10 +81,10 @@ as a home-screen app, passkey sign-in, offline support, sync across your phone a
 - 🟩 **Activity heatmap** — a GitHub-style year view, shaded by time spent training
 - 💪 **Muscle map, three ways** — a front-and-back body diagram you can read as **Balance** (where the volume went, over a week, a month or all time — naming the muscles you *haven't* trained), **Fatigue** (what is still recovering, weighted by how close each set was to your maximum, decaying smoothly rather than expiring at a window edge) or **Strength** (how long since you trained each muscle, and behind every one the exercises that built it with their estimated 1RM). It previews what a routine hits while you build it, and shows what you just trained when you finish. Male or female figure, your pick
 - 🔔 **Push notifications** — rest-timer alerts even with the app closed, plus an optional reminder on days you have a workout planned but haven't logged one. Opt in per profile; keys are generated on first run, nothing to configure
-- 🔑 **Passkeys, not passwords** — Face ID / Touch ID / fingerprint login; each profile keeps its own data, synced across devices. Sign-ins last 90 days by default (configurable), and “sign out everywhere” in Settings ends every session on every device at once
+- 🔑 **Email and password sign-in** — each account keeps its own data, synced across devices. Sign-ins last 90 days by default (configurable), and Settings shows your open sessions, to end one or all of them
 - 🛠️ **Admin dashboard** (optional) — for whoever runs the instance: who's training right now, per-user history, disable accounts, invite-only signup, and an **activity log** of sign-ins, failed attempts and admin actions. Off by default, so a fresh instance stays open with no admin
 - 🎨 **Designed, not assembled** — light/dark themes and 8 accent colors saved to your profile, over a hand-drawn icon set instead of emoji, so it looks the same on every phone
-- 🌍 **12 languages** — full UI translation (EN, DE, ES, FR, IT, PT, PL, TR, RU, ZH, KO, HI); exercise instructions localized in 10 of them, loaded on demand so the app stays fast
+- 🌍 **English and Spanish**
 - 📥 **Bring your history with you** — import from **FitNotes** (Android and iOS), **Strong** and **Hevy**, or body weight straight out of an **Apple Health** export. Exercise names are matched against the library and anything unrecognised becomes one of your own exercises, so nothing in the file is dropped
 - 📦 **Yours to keep** — one-tap JSON export/import, guest mode, **no telemetry**
 
@@ -92,15 +92,20 @@ as a home-screen app, passkey sign-in, offline support, sync across your phone a
 
 You need [Docker](https://docs.docker.com/get-docker/) with Compose.
 
+Forvia needs [forvia-core](https://github.com/Nebula-Syst/forvia-core), which holds the accounts and
+the database, next to it:
+
 ```bash
-git clone https://github.com/Nebula-Syst/forvia
-cd forvia
-cp .env.example .env
-docker compose pull   # grab prebuilt images (amd64 + arm64) — skip to build from source instead
-docker compose up -d
+git clone https://github.com/Nebula-Syst/Forvia
+git clone https://github.com/Nebula-Syst/forvia-core
+bash forvia-core/docker/dev/run.sh up -d --build
+bash Forvia/docker/dev/run.sh up -d --build
 ```
 
-Open **http://localhost:8080**, tap **Create profile**, and you're in. First launch downloads
+That is enough to try it. Before keeping real data in it, set your own secrets as described in
+**[docs/SELF_HOSTING.md](docs/SELF_HOSTING.md)**.
+
+Open **http://localhost:8080**, create an account, and you're in. First launch downloads
 the exercise media (~140 MB) once.
 
 > **About that media:** it reaches Forvia through
@@ -110,12 +115,9 @@ the exercise media (~140 MB) once.
 > Forvia's own license, and their ownership is currently disputed between Gym visual and ExerciseDB.
 > Forvia ships none of it: your instance downloads it from upstream. Reusing it yourself,
 > commercially or not, means clearing it with the rights holder — see [NOTICE.md](NOTICE.md).
- Prefer building the images yourself instead of pulling from
-GitHub's registry? Drop the `pull` step and run `docker compose up -d --build` — you don't need Node or
-a build step locally either way.
 
-> Want it reachable from your phone over the internet with passkeys? You'll need an HTTPS
-> domain — a two-line change in `.env`. See **[docs/SELF_HOSTING.md](docs/SELF_HOSTING.md)**.
+> Want it reachable from your phone over the internet? You'll need an HTTPS domain. See
+> **[docs/SELF_HOSTING.md](docs/SELF_HOSTING.md)**.
 
 ## How it works
 
@@ -127,50 +129,46 @@ a build step locally either way.
                        └──────────────────────────────┘│
                                                         ▼
                                         ┌──────────────────────────┐
-                                        │      api  (Node)         │
+                                        │ core-api (forvia-core)   │
+                                        │ api      (this repo)     │
                                         │   └─ PostgreSQL          │
                                         └──────────────────────────┘
 ```
 
 - **frontend/** — React + Vite (React Router + Zustand), built to static files **inside Docker**
-- **api/** — Node with no framework, storing everything in a bundled PostgreSQL container (`api/db.js`)
+- **api/** — levels, social, boxes and classes: Node with no framework, storing in PostgreSQL (`api/db.js`)
+- **[forvia-core](https://github.com/Nebula-Syst/forvia-core)** — accounts, sessions, data sync and base admin, in its own repository; it also runs the database
 - **web/** — a multi-stage image that builds the frontend and serves it with nginx, proxying `/api` to the backend so it's all on **one origin**
 
 ## Your data
 
-Lives in a `db` PostgreSQL container, on a named Docker volume (`docker compose down` keeps it;
-`docker volume rm` doesn't) — profiles, workout history, social graph, tasks, the admin activity
-log, all queryable with plain SQL (`docker compose exec db psql -U forvia`, see `api/db.js` for
-the table layout). Only the session-cookie key, VAPID push keys and uploaded photos still live
-as files under `./data`. **Back up both the `pgdata` volume and `./data` and you've backed up
-everything** — `docker compose exec db pg_dump -U forvia forvia > backup.sql` for the database side.
+Lives in a PostgreSQL container, on a Docker volume, and can be queried with plain SQL. Uploaded photos
+and the keys for sessions and notifications are in a second volume, `forvia-data`. **A backup needs
+both**: see [how to make and restore one](docs/SELF_HOSTING.md#6-backups).
 
 ## Configuration
 
-All via `.env` (see `.env.example`):
+All via `.env` (see `.env.example`), shared by both repositories:
 
 | Variable      | What it is                                           | Default                 |
 |---------------|------------------------------------------------------|-------------------------|
-| `RP_ID`       | Hostname passkeys are bound to                       | `localhost`             |
 | `ORIGIN`      | Full URL the app is served from                      | `http://localhost:8080` |
+| `INTERNAL_SECRET` | Shared by the two services — **set your own**    | *(an insecure one)*     |
+| `POSTGRES_PASSWORD` | Database password — set it before the first start | `forvia`             |
 | `WEB_PORT`    | Host port for the web UI                             | `8080`                  |
-| `NGINX_PORT`  | Port the web container listens on, inside the container | `80`                 |
-| `BACKEND`     | Name of the API service that `/api` is proxied to — change it if yours isn't called `api` | `api` |
-| `PORT`        | Port the API listens on; the web container proxies to the same value | `3000`  |
-| `RP_NAME`     | Name shown in the passkey prompt                     | `Forvia`               |
 | `SESSION_DAYS`| How long a sign-in lasts, in days                    | `90`                    |
 | `ADMIN_UIDS`  | User ids that get the admin dashboard (comma-separated) | *(none)*             |
-| `INVITE_ONLY` | Require an invite code to create a profile           | *(off)*                 |
-| `ALLOW_GUEST` | Offer "Continue without account" — set `0` to require a profile | *(on)*       |
+| `INVITE_ONLY` | Require an invite code to create an account          | *(off)*                 |
+| `ALLOW_GUEST` | Offer "Continue without account" — set `0` to require an account | *(on)*      |
+| `SMTP_HOST`…  | Mail server for password resets and email verification | *(none)*              |
 | `AUDIT_LOG`   | Record sign-ins and admin actions — set `0` to record nothing | *(on)*        |
 | `AUDIT_MAX`   | Events kept in the activity log; `0` for no limit    | `5000`                  |
 | `AUDIT_DAYS`  | Days kept in the activity log; `0` to keep until `AUDIT_MAX` | `90`            |
 | `AUDIT_IP`    | Record the caller's address: `off`, `net` (network only) or `full` | `off`     |
 | `VAPID_SUBJECT` | Contact URL sent with push notifications           | your `ORIGIN`           |
 
-Push notification keys are generated on first run and saved to `./data/vapid.json` — nothing to set.
-`DATA_DIR` is pinned to `/data` by `docker-compose.yml` and mapped to `./data` on the host; change the
-host side of that volume, not the variable.
+Names and ports of the services are in
+[the self-hosting guide](docs/SELF_HOSTING.md#5-fitting-it-into-an-existing-stack).
 
 ## Roadmap
 
@@ -184,15 +182,13 @@ Rough, community-driven — ideas and PRs welcome:
 - [x] Effort per set — RIR or RPE, whichever scale you think in
 - [ ] Body measurements (waist, arms…) alongside weight
 - [ ] Per-exercise notes & plate calculator
-- [ ] Exercise instructions in German & Portuguese (UI is translated; upstream dataset doesn't ship these yet)
 
 ## Tech
 
 React 19 + Vite (React Router, Zustand) · Node (no framework) · nginx · Docker Compose ·
-WebAuthn · exercise data from [hasaneyldrm/exercises-dataset](https://github.com/hasaneyldrm/exercises-dataset)
+exercise data from [hasaneyldrm/exercises-dataset](https://github.com/hasaneyldrm/exercises-dataset)
 (MIT metadata and instructions; media © Gym visual — see [License](#license)).
-No database server, no cloud dependencies — the frontend builds inside Docker, so self-hosting
-stays a one-command `docker compose up`.
+No cloud dependencies — everything builds inside Docker.
 
 The training logic — progression rules, 1RM estimation, how a logged session is read back —
 lives in pure functions under `frontend/src/lib/` with tests next to them: `npm test` in
@@ -207,7 +203,7 @@ React, the router and Zustand.
   help and ideas. There are no Discussions here, so it all lives in one tracker: label a question
   `question` and an idea `idea`, and it gets treated as one rather than as agreed-on work. Use
   an issue over the Discord for anything the next person should be able to find by searching.
-- **Login trouble?** Most of it is an `RP_ID`/`ORIGIN` mismatch — check
+- **Login trouble?** Most of it is an `ORIGIN` that doesn't match the address bar — check
   [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md) before opening an issue.
 - **Pull requests** — [open one on GitHub](https://github.com/Nebula-Syst/forvia/pulls); see
   [CONTRIBUTING.md](CONTRIBUTING.md).

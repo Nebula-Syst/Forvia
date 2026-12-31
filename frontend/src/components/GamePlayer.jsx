@@ -65,7 +65,7 @@ export default function GamePlayer({ slug, close }) {
     if (coins < MINIGAME_TIME_COST || redeeming) return
     setRedeeming(true)
     try {
-      const updated = await redeemCoins('minigame-time')
+      const { user: updated } = await redeemCoins('minigame-time')
       useStore.getState().setUser({ ...useStore.getState().user, ...updated })
       setExtraTime(true)
       toast(t('Rest cap lifted for this game'))

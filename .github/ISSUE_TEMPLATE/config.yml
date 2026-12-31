@@ -1,14 +1,11 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Question or self-hosting help
-    url: https://github.com/DuarteSantos8/Forvia/discussions/categories/q-a
-    about: Login/passkey trouble, reverse proxies, Docker, "how do I…" — ask in Q&A, not in an issue.
-  - name: Idea or feature request to talk through
-    url: https://github.com/DuarteSantos8/Forvia/discussions/categories/ideas
-    about: Not sure it belongs in the app yet? Float it in Ideas first — issues are for agreed work.
-  - name: Show your setup
-    url: https://github.com/DuarteSantos8/Forvia/discussions/categories/show-and-tell
-    about: Running Forvia somewhere interesting, or built something on top of it? Show it off.
+  - name: Report a vulnerability
+    url: https://github.com/Nebula-Syst/Forvia/security/advisories/new
+    about: Privately, never in an issue.
+  - name: Self-hosting guide
+    url: https://github.com/Nebula-Syst/Forvia/blob/main/docs/SELF_HOSTING.md
+    about: Installing, HTTPS, reverse proxies, backups — most login trouble is answered here.
   - name: Contributing guide
-    url: https://github.com/DuarteSantos8/Forvia/blob/main/CONTRIBUTING.md
+    url: https://github.com/Nebula-Syst/Forvia/blob/main/CONTRIBUTING.md
     about: Project layout, dev setup and guidelines before you open a PR.
