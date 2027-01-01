@@ -48,12 +48,12 @@ const PRESTIGE_PERKS = {
   2: () => [t('Coming soon.')],
   3: () => [t('Pin 2 featured posts instead of 1.')],
   4: () => [t('Coming soon.')],
-  5: () => [t('25% off the subscription, once it exists.')],
+  5: () => [t('25% off the subscription.')],
   6: () => [t('Upload up to 8 photos per workout.')],
   7: () => [t('Coming soon.')],
   8: () => [t('An exclusive app-wide color theme.')],
   9: () => [t('Coming soon.')],
-  10: () => [t('50% off the subscription, once it exists.')],
+  10: () => [t('50% off the subscription.')],
 }
 // The two prestige levels with a real money payoff — seeing the exact reward ahead of earning
 // it is exactly what would tempt someone to fabricate workouts for it, so the text itself stays

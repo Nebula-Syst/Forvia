@@ -2063,8 +2063,8 @@ function AiScanSheet({ dateIso, mealKey, close, forMeal }) {
     {phase === 'no-credits' && <>
       <div className="empty">{t("You're out of AI scan credits for now.")}</div>
       <div style={{ height: 10 }} />
-      <Button variant="primary" onClick={() => { close(); nav('/settings/ai-credits') }}>{t('Buy credits')}</Button>
-      <div style={{ height: 8 }} />
+      {!MOBILE && <><Button variant="primary" onClick={() => { close(); nav('/settings/ai-credits') }}>{t('Buy credits')}</Button>
+      <div style={{ height: 8 }} /></>}
       <Button variant="ghost" className="dim" onClick={close}>{t('Cancel')}</Button>
     </>}
     {phase === 'daily-cap' && <>

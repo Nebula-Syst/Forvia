@@ -1,7 +1,8 @@
-// Payments: AI scan credits, bought with Stripe Checkout or handed out by an admin. The routes are
+// Payments: AI scan credits, bought with Stripe Checkout or handed out by an admin, and the webhook
+// Stripe reports every payment to (the Pro subscription's too, see subscriptions.js). The routes are
 // merged into server.js's own; what they need from it comes in `ctx`.
 import crypto from 'node:crypto';
-import Stripe from 'stripe';
+import { ORIGIN, STRIPE_WEBHOOK_SECRET, stripe } from './stripe.js';
 
 // Prepaid credit packs only — never a card charged per scan (rejected: SCA/3-D Secure failures
 // mid-flow in the EU). Priced cost-plus, not as flat numbers picked out of the air:
@@ -22,12 +23,6 @@ const AI_CREDIT_PACKS = [10, 30, 100].map(credits => ({
   amountCents: Math.max(50, Math.round(credits * AI_CREDIT_PRICE_CENTS)),
   currency: 'eur',
 }));
-const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || '';
-const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || '';
-// Used only to build the Checkout success/cancel redirect targets — forvia-core already reads
-// this exact same env var the exact same way, for its own absolute-URL needs (email links).
-const ORIGIN = process.env.ORIGIN || 'http://localhost:8080';
-const stripe = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY) : null;
 
 // Stripe's webhook signature is computed over the exact raw bytes — readBody() above always
 // JSON.parses, which wouldn't reproduce them byte-for-byte. readBody() is only ever called from
@@ -46,7 +41,7 @@ function readRawBody(req, maxBytes) {
   });
 }
 
-export function paymentRoutes(ctx) {
+export function paymentRoutes(ctx, subscriptions) {
   const { json, readBody, readSession, requireAdmin, findOrFetchUser, changeBalance, newKey, saveDb, audit, wsSend } = ctx;
 
   // Credits one paid Checkout session, exactly once however many times Stripe delivers it, and
@@ -147,6 +142,7 @@ export function paymentRoutes(ctx) {
       } catch (e) {
         return json(res, 400, { error: 'invalid signature' });
       }
+      await subscriptions.onEvent(req, event);
       if (event.type === 'checkout.session.completed') {
         const session = event.data.object;
         const uid = session.metadata?.uid;

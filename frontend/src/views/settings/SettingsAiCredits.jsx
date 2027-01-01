@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useUI } from '../../store/useUI.js'
 import { t } from '../../lib/i18n.js'
+import { MOBILE } from '../../lib/mobile.js'
 import { aiScanStatus, aiCreditPacks, aiCreditsCheckout } from '../../lib/api.js'
 import Icon from '../../components/Icon.jsx'
 import { Button } from '../../components/ui.jsx'
@@ -11,6 +12,7 @@ import { Button } from '../../components/ui.jsx'
 // page (no card form here at all — that's Stripe's problem, not this app's) and comes back to
 // ?checkout=success|cancel on this same route; the webhook usually lands before the redirect
 // does, but re-fetching the balance on return covers the rare case it hasn't yet.
+// The Android app only shows the balance: Google Play allows no other way to pay there (issue #78).
 export default function SettingsAiCredits() {
   const nav = useNavigate()
   const toast = useUI(s => s.toast)
@@ -56,11 +58,13 @@ export default function SettingsAiCredits() {
       <div className="coin-hero-label">{t('Credits left')}</div>
     </div>
 
-    {!packs?.enabled && (
+    {MOBILE && <p className="muted small" style={{ textAlign: 'center' }}>{t('Credits can’t be bought in the app. The ones you get on the Forvia website work here too.')}</p>}
+
+    {!MOBILE && !packs?.enabled && (
       <div className="empty"><div className="ico"><Icon name="sparkles" /></div>{t('Credit purchases are not configured on this instance yet.')}</div>
     )}
 
-    {packs?.enabled && (
+    {!MOBILE && packs?.enabled && (
       <div className="coin-shop">
         <div className="coin-shop-label">{t('Buy more')}</div>
         {packs.packs.map(p => (

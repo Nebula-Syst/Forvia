@@ -14,6 +14,7 @@ import path from 'node:path';
 import { WebSocketServer } from 'ws';
 import { ensureSchema, loadAll, saveAll, appendAudit, auditAll, auditDeleteIds } from './db.js';
 import { paymentRoutes } from './payments.js';
+import { createSubscriptions, subscriptionCovers, subscriptionOf } from './subscriptions.js';
 
 const PORT = +(process.env.PORT || 3000);
 const DATA = process.env.DATA_DIR || '/data';
@@ -43,7 +44,7 @@ let db = {
   boxInvites: [], routineAssignments: [], wods: [], wodResults: [], boxRequests: [], boxStaff: [],
   classTypes: [], dayTemplates: [], weekTemplates: [], wodTemplates: [], classSessions: [],
   classBookings: [], classPenalties: [], liveClasses: [], publicFoods: [], boxPlans: [],
-  coachClients: [],
+  coachClients: [], subscriptions: [],
   // NOT one of this service's own COLLECTIONS (see db.js) — refreshUsersMirror() below is what
   // actually keeps this populated. Declared here (rather than left to spring into existence on
   // the first successful refresh) so a request arriving before that first refresh finishes finds
@@ -161,6 +162,16 @@ async function fetchAndCacheUser(uid) {
     if (user) db.users.push(user);
     return user || null;
   } catch (e) { console.error('fetchAndCacheUser failed:', uid, e.message); return null; }
+}
+// True only when forvia-core itself says the account is gone. Its silence is not an answer.
+async function isGone(uid) {
+  try {
+    const r = await fetch(`${CORE_URL}/internal/user?uid=${encodeURIComponent(uid)}`, {
+      headers: { 'X-Internal-Secret': INTERNAL_SECRET }, signal: AbortSignal.timeout(5000),
+    });
+    const body = await r.json();
+    return r.status === 404 ? body.error === 'not found' : r.ok && !!body.user?.deleted;
+  } catch { return false; }
 }
 // Same fallback a session lookup already gets (readSession/req.__user, above) — an admin-targeted
 // id that isn't already warm in this service's own mirror (the mirror only grows lazily, from
@@ -790,13 +801,15 @@ function scanForTasks(req, user, state) {
 // (×3), never more, even if an admin adds/removes tiers later. A Free account always gets 1 (no
 // bonus, no matter the streak).
 const STREAK_XP_MAX_MULTIPLIER = 3;
-// Pro is permanent when admin-granted (no proUntil at all) and time-boxed when bought with
+// Pro comes from a paid subscription (subscriptions.js) or from the account itself, where it
+// is permanent when admin-granted (no proUntil at all) and time-boxed when bought with
 // Forvia Coin (proUntil is set, extended on each redemption rather than reset — see
 // POST /api/ads/redeem). Every place that used to read the bare `user.pro` boolean reads this
 // instead, except the admin toggle itself (POST /api/admin/user/pro), which writes `pro` and is
 // meant to stay permanent by design.
 function isProActive(user) {
-  return !!user?.pro && (!user?.proUntil || user.proUntil > Date.now());
+  if (!user) return false;
+  return (!!user.pro && (!user.proUntil || user.proUntil > Date.now())) || subscriptionCovers(db.subscriptions, user.id);
 }
 function streakXpMultiplier(uid) {
   const user = db.users.find(u => u.id === uid);
@@ -978,6 +991,7 @@ const nebulaMe = user => {
     // Raw, not derived like `pro` above — lets the admin panel show *why* (permanent vs. a
     // specific expiry) without recomputing isProActive's own logic client-side.
     proUntil: user.proUntil || null,
+    subscription: subscriptionOf(db.subscriptions, user.id),
     public: !!user.public, bio: user.bio || '',
     pinnedWorkoutIds: user.pinnedWorkoutIds || [], pinnedPR: user.pinnedPR || null,
     streakBonus: user.streakBonus || 0,
@@ -1250,10 +1264,13 @@ const wodIsEmpty = wod => !(wod?.lines || []).some(l => (l.segments || []).some(
 const ctx = {
   get db() { return db; },
   json, readBody, readSession, requireAdmin, findOrFetchUser, changeBalance, newKey, saveDb, audit, wsSend, MAX_BODY,
+  perksFor, notifyCorePush, isGone,
 };
+const subscriptions = createSubscriptions(ctx);
 
 const routes = {
-  ...paymentRoutes(ctx),
+  ...paymentRoutes(ctx, subscriptions),
+  ...subscriptions.routes,
 
   // This service's half of "who am I" — GET /api/me itself is forvia-core's now (identity,
   // auth-only fields; see nginx.conf.template's routing comment), reachable at the exact same
@@ -1777,9 +1794,8 @@ const routes = {
     json(res, 200, { streakBonus });
   },
 
-  // No billing exists yet (SettingsSubscription.jsx is catalog-only) — this is the only way
-  // an account becomes Pro for now, same "admin nudge, real mechanism later" posture as
-  // adminXpAdjust/streakBonus above.
+  // Pro handed out by an admin. Separate from a paid subscription (subscriptions.js), which this
+  // neither changes nor cancels.
 
 
   // Three admin actions, same route: revoke, grant permanently (no proUntil at all, same as
@@ -2144,6 +2160,8 @@ const routes = {
       }
       const patch = {};
       if (item === 'pro') {
+        // A day on top of Pro for good, or of a subscription, would be paid for and never used.
+        if ((user.pro && !user.proUntil) || subscriptionCovers(db.subscriptions, user.id)) return json(res, 400, { error: 'you already have Pro' });
         // Stacks rather than resets — redeeming again while already Pro extends from whichever is
         // later, the existing expiry or now, so back-to-back redemptions correctly add up.
         const live = await coreRead('/internal/user?uid=' + encodeURIComponent(user.id), 'user');
@@ -4163,6 +4181,7 @@ const internalRoutes = {
       saveDb();
       db.users = db.users.filter(u => u.id !== uid);
       stateCache.delete(uid);
+      subscriptions.cancelAll(uid);
     }
     json(res, 200, { ok: true });
   },
@@ -4226,6 +4245,9 @@ async function main() {
   backfillCheatPenaltySnapshots();
   backfillStreakXpBaselines();
   setInterval(waitlistOfferTick, 30000).unref();
+  const sweepSubscriptions = () => subscriptions.cancelOfDeleted().catch(e => console.error('subscription sweep failed:', e.message));
+  sweepSubscriptions();
+  setInterval(sweepSubscriptions, 3600000).unref();
   // Not a correctness requirement for anything this service writes itself (patchUser already
   // keeps this optimistically fresh) — this is for the fields ONLY forvia-core ever changes
   // (disabling/deleting an account, a forvia-core-side admin action) that would otherwise never
