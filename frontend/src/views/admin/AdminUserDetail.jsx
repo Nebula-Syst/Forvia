@@ -262,7 +262,7 @@ export default function AdminUserDetail() {
         <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
           <input className="input" type="number" min="1" step="1" placeholder={t('Months')} value={proMonths}
             onChange={e => setProMonths(e.target.value)} style={{ width: 90 }} />
-          <button className="btn sm" disabled={busy || !proMonths} onClick={grantProMonths}>{t('Activate')}</button>
+          <button className="btn sm" disabled={busy || !proMonths || (u.pro && !u.proUntil)} onClick={grantProMonths}>{t('Activate')}</button>
           <button className="btn sm" disabled={busy} onClick={makeProPermanent}>{t('Make permanent')}</button>
           {u.pro && <button className="btn danger sm" disabled={busy} onClick={revokePro}>{t('Revoke')}</button>}
         </div>
