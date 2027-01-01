@@ -4,8 +4,8 @@
 // while every check stays green. This walks src/ instead, collects the literals actually
 // passed to t(), and reports the ones no pack defines.
 //
-//   node scripts/check-source-strings.mjs          # report only, exit 0
-//   node scripts/check-source-strings.mjs --strict # exit 1 if anything is missing
+//   node scripts/check-source-strings.mjs          # exit 1 if anything is missing (CI)
+//   node scripts/check-source-strings.mjs --report # list what is missing, always exit 0
 //
 // English is the source language and has no pack, so the key IS the English string.
 // Only literal single-argument calls are collected — t(variable) and template literals are
@@ -18,7 +18,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const srcDir = join(root, 'src')
 const localesDir = join(srcDir, 'locales')
-const strict = process.argv.includes('--strict')
+const reportOnly = process.argv.includes('--report')
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
@@ -66,4 +66,4 @@ for (const key of missing) {
   for (const f of [...used.get(key)].sort()) console.log(`      ${f}`)
 }
 console.log(`\nThese render English in all ${readdirSync(localesDir).filter(f => f.endsWith('.js')).length} translated languages.`)
-process.exit(strict ? 1 : 0)
+process.exit(reportOnly ? 0 : 1)
