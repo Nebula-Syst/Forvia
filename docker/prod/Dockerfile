@@ -43,7 +43,7 @@ RUN apk add --no-cache tini su-exec
 
 WORKDIR /app
 COPY --from=api-deps /app/node_modules ./node_modules
-COPY api/package.json api/server.js api/db.js ./
+COPY api/package.json api/*.js ./
 COPY --chmod=755 docker/prod/entrypoint.sh /usr/local/bin/forvia-entrypoint
 RUN mkdir -p /data && chown node:node /data
 

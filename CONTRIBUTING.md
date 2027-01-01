@@ -7,7 +7,7 @@ to keep it that way — easy to read, easy to self-host.
 
 ```
 frontend/  React + Vite app (src/views, src/components, src/store, src/lib). Builds to static files.
-api/       backend — server.js (Node, no framework). Accounts and sync are in forvia-core.
+api/       backend — server.js and one module per area, like payments.js (Node, no framework). Accounts and sync are in forvia-core.
 web/       nginx.conf.template (serves app, proxies /api to api/core-api).
 docker/    dev/ local compose + run.sh · prod/ the Dockerfiles published to GHCR.
 media/     exercise img/gif (gitignored, fetched at runtime).

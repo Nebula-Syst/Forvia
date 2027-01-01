@@ -1,7 +1,7 @@
-// Every route in server.js, called the wrong way: signed out, as a normal user, a coach and an
+// Every route of the api, called the wrong way: signed out, as a normal user, a coach and an
 // admin, with an empty body. None may crash (500) — that is a handler throwing on input it should
 // reject, which is exactly what a dependency update tends to surface. The route list is
-// read from server.js, so new routes are covered without touching this file.
+// read from the source, so new routes are covered without touching this file.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDatabase, startServer, client, as, routeKeys, internalHeaders, expectNoCrash } from './helpers.mjs';
