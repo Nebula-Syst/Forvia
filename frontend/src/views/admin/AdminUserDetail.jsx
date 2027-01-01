@@ -102,8 +102,8 @@ export default function AdminUserDetail() {
   // Unlike level/prestige there's no real "streak" stored anywhere to nudge — it's always
   // recomputed client-side from workout history. This adjusts streakBonus on top of that.
   const nudgeStreak = delta => { setBusy(true); adminUserStreak(u.id, delta).then(load).catch(e => toast(e.message)).finally(() => setBusy(false)) }
-  // No real billing yet — this is the only way an account becomes Pro for now, including a
-  // user paying manually (cash/transfer): the admin picks however many months that covers,
+  // Pro outside a paid subscription, including a user paying manually (cash/transfer): the
+  // admin picks however many months that covers,
   // or makes it permanent outright, same options the UI below exposes.
   const revokePro = () => { setBusy(true); adminUserProRevoke(u.id).then(load).catch(e => toast(e.message)).finally(() => setBusy(false)) }
   const makeProPermanent = () => { setBusy(true); adminUserProPermanent(u.id).then(load).catch(e => toast(e.message)).finally(() => setBusy(false)) }
@@ -254,7 +254,9 @@ export default function AdminUserDetail() {
         <div className="row between" style={{ marginBottom: 10 }}>
           <span className="small" style={{ fontWeight: 600 }}>{t('Pro subscription')}</span>
           <span className="small dim">
-            {!u.pro ? t('Free')
+            {u.subscription ? (u.subscription.cancelAt ? t('Paid with Stripe, ends on {0}', fmtDate(new Date(u.subscription.cancelAt).toISOString().slice(0, 10)))
+              : t('Paid with Stripe, renews on {0}', fmtDate(new Date(u.subscription.periodEnd).toISOString().slice(0, 10))))
+              : !u.pro ? t('Free')
               : !u.proUntil ? t('Pro (permanent)')
               : t('Pro until {0}', fmtDate(new Date(u.proUntil).toISOString().slice(0, 10)))}
           </span>
@@ -264,7 +266,7 @@ export default function AdminUserDetail() {
             onChange={e => setProMonths(e.target.value)} style={{ width: 90 }} />
           <button className="btn sm" disabled={busy || !proMonths} onClick={grantProMonths}>{t('Activate')}</button>
           <button className="btn sm" disabled={busy} onClick={makeProPermanent}>{t('Make permanent')}</button>
-          {u.pro && <button className="btn danger sm" disabled={busy} onClick={revokePro}>{t('Revoke')}</button>}
+          {u.pro && (!u.subscription || u.proUntil) && <button className="btn danger sm" disabled={busy} onClick={revokePro}>{t('Revoke')}</button>}
         </div>
       </div>
       <div className="row between" style={{ marginBottom: 12, padding: '8px 10px', background: 'var(--surface-2)', borderRadius: 12, gap: 10, flexWrap: 'wrap' }}>

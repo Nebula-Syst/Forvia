@@ -12,8 +12,9 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { WebSocketServer } from 'ws';
-import Stripe from 'stripe';
 import { ensureSchema, loadAll, saveAll, appendAudit, auditAll, auditDeleteIds } from './db.js';
+import { paymentRoutes } from './payments.js';
+import { createSubscriptions, subscriptionCovers, subscriptionOf } from './subscriptions.js';
 
 const PORT = +(process.env.PORT || 3000);
 const DATA = process.env.DATA_DIR || '/data';
@@ -43,7 +44,7 @@ let db = {
   boxInvites: [], routineAssignments: [], wods: [], wodResults: [], boxRequests: [], boxStaff: [],
   classTypes: [], dayTemplates: [], weekTemplates: [], wodTemplates: [], classSessions: [],
   classBookings: [], classPenalties: [], liveClasses: [], publicFoods: [], boxPlans: [],
-  coachClients: [],
+  coachClients: [], subscriptions: [],
   // NOT one of this service's own COLLECTIONS (see db.js) — refreshUsersMirror() below is what
   // actually keeps this populated. Declared here (rather than left to spring into existence on
   // the first successful refresh) so a request arriving before that first refresh finishes finds
@@ -161,6 +162,16 @@ async function fetchAndCacheUser(uid) {
     if (user) db.users.push(user);
     return user || null;
   } catch (e) { console.error('fetchAndCacheUser failed:', uid, e.message); return null; }
+}
+// True only when forvia-core itself says the account is gone. Its silence is not an answer.
+async function isGone(uid) {
+  try {
+    const r = await fetch(`${CORE_URL}/internal/user?uid=${encodeURIComponent(uid)}`, {
+      headers: { 'X-Internal-Secret': INTERNAL_SECRET }, signal: AbortSignal.timeout(5000),
+    });
+    const body = await r.json();
+    return r.status === 404 ? body.error === 'not found' : r.ok && !!body.user?.deleted;
+  } catch { return false; }
 }
 // Same fallback a session lookup already gets (readSession/req.__user, above) — an admin-targeted
 // id that isn't already warm in this service's own mirror (the mirror only grows lazily, from
@@ -409,22 +420,6 @@ function readBody(req) {
     req.on('error', reject);
   });
 }
-// Stripe's webhook signature is computed over the exact raw bytes — readBody() above always
-// JSON.parses, which wouldn't reproduce them byte-for-byte. readBody() is only ever called from
-// inside a handler (never centrally before dispatch — see main()'s http.createServer further
-// down), so the webhook handler just reads the stream itself instead; nothing else changes.
-function readRawBody(req) {
-  return new Promise((resolve, reject) => {
-    let size = 0; const chunks = [];
-    req.on('data', d => {
-      size += d.length;
-      if (size > MAX_BODY) { reject(new Error('body too large')); req.destroy(); return; }
-      chunks.push(d);
-    });
-    req.on('end', () => resolve(Buffer.concat(chunks)));
-    req.on('error', reject);
-  });
-}
 
 /* ---------- audit log ---------- */
 // Same file/table-backed audit trail as forvia-core's own — a separate log, not a shared one
@@ -600,31 +595,6 @@ const OPENAI_PRICING = {
   'gpt-4o': { inPerM: 250, outPerM: 1000 },
 };
 
-// Prepaid credit packs only — never a card charged per scan (rejected: SCA/3-D Secure failures
-// mid-flow in the EU). Priced cost-plus, not as flat numbers picked out of the air:
-// AI_SCAN_COST_CENTS is the operator's own estimate of what one scan actually costs on OpenAI's
-// side (check real usage against the costCentsEst recorded on each aiScans row and tune this),
-// times AI_SCAN_MARGIN_MULTIPLIER to land on the sale price — "2" means charging double what it
-// costs, same ratio language the user asked for ("si cuesta 1, que sea a 2"). Self-hosted
-// project, so packs are priced with inline Stripe price_data at Checkout-creation time, not a
-// pre-created Dashboard Product/Price — nothing to set up in Stripe beyond the one secret key.
-const AI_SCAN_COST_CENTS = +(process.env.AI_SCAN_COST_CENTS || 10);
-const AI_SCAN_MARGIN_MULTIPLIER = +(process.env.AI_SCAN_MARGIN_MULTIPLIER || 2);
-const AI_CREDIT_PRICE_CENTS = AI_SCAN_COST_CENTS * AI_SCAN_MARGIN_MULTIPLIER;
-const AI_CREDIT_PACKS = [10, 30, 100].map(credits => ({
-  id: 'pack' + credits,
-  credits,
-  // Stripe refuses charges much below ~€0.50 — the floor wins over the formula for a pack that
-  // would otherwise land below it.
-  amountCents: Math.max(50, Math.round(credits * AI_CREDIT_PRICE_CENTS)),
-  currency: 'eur',
-}));
-const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || '';
-const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || '';
-// Used only to build the Checkout success/cancel redirect targets — forvia-core already reads
-// this exact same env var the exact same way, for its own absolute-URL needs (email links).
-const ORIGIN = process.env.ORIGIN || 'http://localhost:8080';
-const stripe = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY) : null;
 // A workout's XP scales with what was actually done, not just that it happened — sets and
 // exercises are the load-independent baseline (rewards showing up and covering the body, and
 // keeps a bodyweight-only session from scoring near zero just because it has no weight to its
@@ -831,13 +801,15 @@ function scanForTasks(req, user, state) {
 // (×3), never more, even if an admin adds/removes tiers later. A Free account always gets 1 (no
 // bonus, no matter the streak).
 const STREAK_XP_MAX_MULTIPLIER = 3;
-// Pro is permanent when admin-granted (no proUntil at all) and time-boxed when bought with
+// Pro comes from a paid subscription (subscriptions.js) or from the account itself, where it
+// is permanent when admin-granted (no proUntil at all) and time-boxed when bought with
 // Forvia Coin (proUntil is set, extended on each redemption rather than reset — see
 // POST /api/ads/redeem). Every place that used to read the bare `user.pro` boolean reads this
 // instead, except the admin toggle itself (POST /api/admin/user/pro), which writes `pro` and is
 // meant to stay permanent by design.
 function isProActive(user) {
-  return !!user?.pro && (!user?.proUntil || user.proUntil > Date.now());
+  if (!user) return false;
+  return (!!user.pro && (!user.proUntil || user.proUntil > Date.now())) || subscriptionCovers(db.subscriptions, user.id);
 }
 function streakXpMultiplier(uid) {
   const user = db.users.find(u => u.id === uid);
@@ -1019,6 +991,7 @@ const nebulaMe = user => {
     // Raw, not derived like `pro` above — lets the admin panel show *why* (permanent vs. a
     // specific expiry) without recomputing isProActive's own logic client-side.
     proUntil: user.proUntil || null,
+    subscription: subscriptionOf(db.subscriptions, user.id),
     public: !!user.public, bio: user.bio || '',
     pinnedWorkoutIds: user.pinnedWorkoutIds || [], pinnedPR: user.pinnedPR || null,
     streakBonus: user.streakBonus || 0,
@@ -1286,33 +1259,19 @@ function sanitizeWod(raw) {
 const wodExerciseCount = wod => (wod?.lines || []).reduce((n, l) => n + (l.segments || []).filter(s => s.t === 'ex').length, 0);
 const wodIsEmpty = wod => !(wod?.lines || []).some(l => (l.segments || []).some(s => (s.t === 'ex' ? s.label : s.v || '').trim()));
 
-// Credits one paid Checkout session, exactly once however many times Stripe delivers it, and
-// throws unless both the credits and the purchase row are safely stored. The session id is the key
-// of the balance change, so a retry can't add the credits again. One purchase at a time, so two
-// deliveries of the same event can't both get past the check.
-let purchaseChain = Promise.resolve();
-function creditPurchase(req, session, uid, credits) {
-  const run = purchaseChain.then(async () => {
-    if (db.aiCreditPurchases.some(p => p.stripeSessionId === session.id)) return;
-    const credited = await changeBalance(uid, 'aiScanCredits', credits, 'stripe:' + session.id);
-    // Retrying can't help an account that no longer exists; the row is kept to refund from.
-    if (!credited.found) console.error('paid purchase for a missing account, needs a refund:', session.id, uid);
-    const row = {
-      id: crypto.randomBytes(8).toString('base64url'), userId: uid, packId: session.metadata?.packId || '',
-      credits, amountCents: session.amount_total || 0, currency: session.currency || 'eur',
-      stripeSessionId: session.id, created: new Date().toISOString(), ...(credited.found ? {} : { uncredited: true }),
-    };
-    db.aiCreditPurchases.push(row);
-    try { await saveDb(); }
-    catch (e) { db.aiCreditPurchases = db.aiCreditPurchases.filter(p => p !== row); throw e; }
-    audit(req, 'ai-credits.purchase', { uid, name: '', msg: session.metadata?.packId || '' });
-    wsSend(uid, { type: 'rank:changed' });
-  });
-  purchaseChain = run.catch(() => {});
-  return run;
-}
+// What the route modules (payments.js) need from here. `db` is a getter because main() replaces the
+// object once it has loaded the tables.
+const ctx = {
+  get db() { return db; },
+  json, readBody, readSession, requireAdmin, findOrFetchUser, changeBalance, newKey, saveDb, audit, wsSend, MAX_BODY,
+  perksFor, notifyCorePush, isGone,
+};
+const subscriptions = createSubscriptions(ctx);
 
 const routes = {
+  ...paymentRoutes(ctx, subscriptions),
+  ...subscriptions.routes,
+
   // This service's half of "who am I" — GET /api/me itself is forvia-core's now (identity,
   // auth-only fields; see nginx.conf.template's routing comment), reachable at the exact same
   // path since a browser can only ask one backend per URL. frontend/src/lib/api.js's api()
@@ -1835,9 +1794,8 @@ const routes = {
     json(res, 200, { streakBonus });
   },
 
-  // No billing exists yet (SettingsSubscription.jsx is catalog-only) — this is the only way
-  // an account becomes Pro for now, same "admin nudge, real mechanism later" posture as
-  // adminXpAdjust/streakBonus above.
+  // Pro handed out by an admin. Separate from a paid subscription (subscriptions.js), which this
+  // neither changes nor cancels.
 
 
   // Three admin actions, same route: revoke, grant permanently (no proUntil at all, same as
@@ -1886,32 +1844,6 @@ const routes = {
     json(res, 200, { ok: true, ...patch });
   },
 
-  // Cash handed over in person (or anything else outside Stripe) → credited manually here, at
-  // the same AI_CREDIT_PRICE_CENTS the Stripe packs themselves use, so a manual top-up is worth
-  // exactly what a real purchase of the same amount would be. Never needs stripe configured at
-  // all — this is the one way to grant AI scan credits on an instance that never sets up Stripe.
-  'POST /api/admin/user/ai-credits': async (req, res) => {
-    const admin = requireAdmin(req, res); if (!admin) return;
-    const body = await readBody(req);
-    const u = await findOrFetchUser(body.id);
-    if (!u) return json(res, 404, { error: 'no such user' });
-    const amountCents = Math.round(Number(body.amountCents));
-    if (!Number.isFinite(amountCents) || amountCents <= 0) return json(res, 400, { error: 'enter a positive amount' });
-    const credits = Math.floor(amountCents / AI_CREDIT_PRICE_CENTS);
-    if (credits < 1) return json(res, 400, { error: 'too little for even 1 credit at the current price' });
-    const { found, balance: total } = await changeBalance(u.id, 'aiScanCredits', credits, newKey('manual'));
-    if (!found) return json(res, 404, { error: 'no such user' });
-    // Same shape a real Stripe purchase gets in db.aiCreditPurchases, just with no
-    // stripeSessionId — one place to see "where did this balance come from" either way.
-    db.aiCreditPurchases.push({
-      id: crypto.randomBytes(8).toString('base64url'), userId: u.id, packId: 'manual', credits,
-      amountCents, currency: 'eur', stripeSessionId: null, manualBy: admin.id, created: new Date().toISOString(),
-    });
-    saveDb();
-    audit(req, 'admin.user.ai-credits', { user: admin, target: u, msg: `+${credits} credits for ${(amountCents / 100).toFixed(2)}€` });
-    wsSend(u.id, { type: 'rank:changed' });
-    json(res, 200, { credits, totalCredits: total });
-  },
 
 
   'GET /api/admin/coach-requests': async (req, res) => {
@@ -2228,6 +2160,8 @@ const routes = {
       }
       const patch = {};
       if (item === 'pro') {
+        // A day on top of Pro for good, or of a subscription, would be paid for and never used.
+        if ((user.pro && !user.proUntil) || subscriptionCovers(db.subscriptions, user.id)) return json(res, 400, { error: 'you already have Pro' });
         // Stacks rather than resets — redeeming again while already Pro extends from whichever is
         // later, the existing expiry or now, so back-to-back redemptions correctly add up.
         const live = await coreRead('/internal/user?uid=' + encodeURIComponent(user.id), 'user');
@@ -2260,7 +2194,7 @@ const routes = {
      Two independent halves, both optional/disabled by default: scanning needs OPENAI_API_KEY,
      buying more credits needs STRIPE_SECRET_KEY+STRIPE_WEBHOOK_SECRET. Credits are a real-money-
      only balance (aiScanCredits on the user row, same freeform patchUser() field as coins) —
-     deliberately never Forvia Coin, see the AI_CREDIT_PACKS comment above for why. */
+     deliberately never Forvia Coin, see the AI_CREDIT_PACKS comment in payments.js for why. */
 
   // What NutritionLog.jsx/NutritionMealCreate.jsx read before showing the card at all.
   'GET /api/ai-scan/status': async (req, res) => {
@@ -2352,60 +2286,6 @@ const routes = {
       audit(req, 'ai-scan.analyze', { user, ok: false, msg: e.message });
       json(res, 502, { error: 'could not analyze that photo — try again' });
     }
-  },
-
-  // Real EUR amounts live ONLY here, never duplicated client-side (unlike Forvia Coin's costs,
-  // which rarely change and aren't actual money) — the frontend always reads the current price.
-  'GET /api/ai-credits/packs': async (req, res) => {
-    const user = readSession(req);
-    if (!user) return json(res, 401, { error: 'not signed in' });
-    json(res, 200, { packs: AI_CREDIT_PACKS, enabled: !!stripe });
-  },
-
-  'POST /api/ai-credits/checkout': async (req, res) => {
-    const user = readSession(req);
-    if (!user) return json(res, 401, { error: 'not signed in' });
-    if (!stripe) return json(res, 503, { error: 'credit purchases are not configured on this instance' });
-    const body = await readBody(req);
-    const pack = AI_CREDIT_PACKS.find(p => p.id === String(body.packId || ''));
-    if (!pack) return json(res, 400, { error: 'unknown pack' });
-    // /#/ — the frontend is a HashRouter; without it Stripe sends the buyer to a page that doesn't exist.
-    const session = await stripe.checkout.sessions.create({
-      mode: 'payment',
-      line_items: [{
-        quantity: 1,
-        price_data: {
-          currency: pack.currency, unit_amount: pack.amountCents,
-          product_data: { name: `Forvia — ${pack.credits} AI scan credits` },
-        },
-      }],
-      metadata: { uid: user.id, packId: pack.id, credits: String(pack.credits) },
-      success_url: `${ORIGIN}/#/settings/ai-credits?checkout=success`,
-      cancel_url: `${ORIGIN}/#/settings/ai-credits?checkout=cancel`,
-    });
-    json(res, 200, { url: session.url });
-  },
-
-  // Stripe calls this directly from the public internet — never through forvia-core's
-  // /internal/* (no session, no cookie to resolve). Must read the RAW body (see readRawBody's
-  // own comment) — readBody() above would JSON.parse it first and break signature verification.
-  'POST /api/ai-credits/webhook': async (req, res) => {
-    if (!stripe) return json(res, 503, { error: 'not configured' });
-    let event;
-    try {
-      const raw = await readRawBody(req);
-      event = stripe.webhooks.constructEvent(raw, req.headers['stripe-signature'], STRIPE_WEBHOOK_SECRET);
-    } catch (e) {
-      return json(res, 400, { error: 'invalid signature' });
-    }
-    if (event.type === 'checkout.session.completed') {
-      const session = event.data.object;
-      const uid = session.metadata?.uid;
-      const credits = +(session.metadata?.credits || 0);
-      // A throw here is a 500, which is what makes Stripe deliver the event again later.
-      if (uid && credits > 0) await creditPurchase(req, session, uid, credits);
-    }
-    json(res, 200, { received: true });
   },
 
   /* ---------- social ---------- */
@@ -4301,6 +4181,7 @@ const internalRoutes = {
       saveDb();
       db.users = db.users.filter(u => u.id !== uid);
       stateCache.delete(uid);
+      subscriptions.cancelAll(uid);
     }
     json(res, 200, { ok: true });
   },
@@ -4364,6 +4245,9 @@ async function main() {
   backfillCheatPenaltySnapshots();
   backfillStreakXpBaselines();
   setInterval(waitlistOfferTick, 30000).unref();
+  const sweepSubscriptions = () => subscriptions.cancelOfDeleted().catch(e => console.error('subscription sweep failed:', e.message));
+  sweepSubscriptions();
+  setInterval(sweepSubscriptions, 3600000).unref();
   // Not a correctness requirement for anything this service writes itself (patchUser already
   // keeps this optimistically fresh) — this is for the fields ONLY forvia-core ever changes
   // (disabling/deleting an account, a forvia-core-side admin action) that would otherwise never

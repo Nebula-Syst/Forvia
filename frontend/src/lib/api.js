@@ -147,6 +147,10 @@ export const createPublicFood = food => api('/api/nutrition/foods', { method: 'P
 /* ---------- AI food scan (pay-per-use, OpenAI) + its Stripe credit packs ---------- */
 export const aiScanStatus = () => api('/api/ai-scan/status')
 export const aiScanAnalyze = dataUrl => api('/api/ai-scan/analyze', { method: 'POST', body: JSON.stringify({ dataUrl }) })
+// Pro subscription. The last two answer with the address of a Stripe page to go to.
+export const subscriptionStatus = () => api('/api/subscription')
+export const subscriptionCheckout = plan => api('/api/subscription/checkout', { method: 'POST', body: JSON.stringify({ plan }) }).then(r => r.url)
+export const subscriptionPortal = () => api('/api/subscription/portal', { method: 'POST', body: '{}' }).then(r => r.url)
 export const aiCreditPacks = () => api('/api/ai-credits/packs')
 export const aiCreditsCheckout = packId => api('/api/ai-credits/checkout', { method: 'POST', body: JSON.stringify({ packId }) }).then(r => r.url)
 

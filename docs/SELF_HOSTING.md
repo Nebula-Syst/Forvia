@@ -278,6 +278,27 @@ Your data and the downloaded media are untouched.
 | No "Notifications" option in Settings | It needs a signed-in account and HTTPS (or `localhost`). |
 | Day reminder fires at the wrong time | Toggle it off and on in Settings so it picks up your browser's timezone. |
 
+### Selling Pro and AI credits (optional)
+
+Off unless you set both of these in `.env`. Try it first with a Stripe account in test mode.
+
+```bash
+STRIPE_SECRET_KEY=sk_test_…
+STRIPE_WEBHOOK_SECRET=whsec_…
+```
+
+In the Stripe dashboard:
+
+1. **Webhook**: send `checkout.session.completed` and every `customer.subscription.*` event to
+   `https://<your domain>/api/ai-credits/webhook`. Its signing secret is `STRIPE_WEBHOOK_SECRET`.
+2. **Customer portal**: turn it on, allowing customers to update their card and to cancel **at the end
+   of the billing period**. Don't allow switching plans: that skips the prestige discount.
+3. **Failed payments**: retry for up to two weeks, then cancel the subscription. Forvia removes Pro 14
+   days after the first failure in any case.
+
+There are no products to create: prices are in `api/subscriptions.js` and `api/payments.js`. Nothing is
+sold inside the Android app, because Google Play doesn't allow it.
+
 ### `VITE_IMG_BASE` / `VITE_GIF_BASE` are build-time, not run-time
 
 Vite reads these two when the frontend is **compiled**, so setting them in `.env` has no effect on an

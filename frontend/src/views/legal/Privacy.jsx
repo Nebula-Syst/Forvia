@@ -13,7 +13,7 @@ export default function Privacy() {
       <div style={{ flex: 1, marginLeft: 10 }}><h1>Política de privacidad</h1></div>
     </div>
     <div className="small dim" style={{ margin: '-6px 2px 20px', lineHeight: 1.5 }}>
-      Última actualización: septiembre de 2026. Este documento es un borrador redactado de buena fe para la fase de acceso anticipado de Forvia — no ha sido revisado por un abogado y no debe tratarse como asesoría legal definitiva.
+      Última actualización: enero de 2027. Este documento es un borrador redactado de buena fe para la fase de acceso anticipado de Forvia — no ha sido revisado por un abogado y no debe tratarse como asesoría legal definitiva.
     </div>
 
     <h4 className="sec">1. Responsable del tratamiento</h4>
@@ -34,6 +34,11 @@ export default function Privacy() {
       Un registro interno de actividad (inicios de sesión, acciones de administración) para poder detectar problemas de seguridad. Tu dirección IP <strong>no</strong> se guarda en ese registro por defecto en esta instancia. Si envías un reporte de error desde Ajustes, guardamos el mensaje que escribes y, si has iniciado sesión, tu nombre y correo para poder responderte. También datos de uso de la app a través de Google Analytics — ver el punto 4 y la <a onClick={e => { e.preventDefault(); nav('/legal/cookies') }} href="/legal/cookies">política de cookies</a> para el detalle completo.
     </p>
 
+    <p className="muted small" style={{ lineHeight: 1.5, marginBottom: 4 }}>Si contratas Pro o compras créditos de IA:</p>
+    <p className="muted small" style={{ lineHeight: 1.5 }}>
+      El pago lo gestiona <strong>Stripe</strong> en sus propias páginas. Los datos de tu tarjeta los recibe Stripe, nunca Forvia. Nosotros guardamos qué has contratado, el importe, las fechas, el estado del pago y los identificadores de Stripe. A Stripe le enviamos un identificador interno de tu cuenta, no tus entrenamientos ni ningún otro dato de la app. Su política está en <a href="https://stripe.com/es/privacy" target="_blank" rel="noopener">stripe.com/es/privacy</a>.
+    </p>
+
     <h4 className="sec">3. Verificación automática de entrenamientos</h4>
     <p className="muted small" style={{ lineHeight: 1.5 }}>
       Para proteger la integridad de la clasificación y el sistema de niveles, cada entrenamiento se compara automáticamente contra límites físicos razonables (peso, repeticiones, duración de la sesión). Esto ocurre enteramente dentro de Forvia — no se envía ningún dato a un servicio externo para esta comprobación, y nunca se comparte fuera de la app.
@@ -52,12 +57,12 @@ export default function Privacy() {
 
     <h4 className="sec">5. Dónde vive tu información</h4>
     <p className="muted small" style={{ lineHeight: 1.5 }}>
-      Forvia se aloja en infraestructura propia de Nebula Systems (autoalojado), no en un proveedor de nube de terceros que también tenga acceso a los datos. Si el envío de correo de verificación está activo, el mensaje pasa por el servidor SMTP que Nebula Systems tenga configurado en ese momento. La única excepción es Google Analytics (punto 4): los datos de uso que genera sí salen hacia los servidores de Google, que pueden estar fuera de la Unión Europea.
+      Forvia se aloja en infraestructura propia de Nebula Systems (autoalojado), no en un proveedor de nube de terceros que también tenga acceso a los datos. Si el envío de correo de verificación está activo, el mensaje pasa por el servidor SMTP que Nebula Systems tenga configurado en ese momento. Las excepciones son Google Analytics (punto 4) y, si pagas algo, Stripe (punto 2): los datos que reciben salen hacia sus servidores, que pueden estar fuera de la Unión Europea.
     </p>
 
     <h4 className="sec">6. Cuánto tiempo lo guardamos</h4>
     <p className="muted small" style={{ lineHeight: 1.5 }}>
-      Mientras tu cuenta exista. Si la eliminas desde Ajustes → Cuenta, se borran de inmediato tu perfil, tu historial de entrenamientos, tu peso corporal, tus fotos, tus comentarios y reacciones, y a quién seguías. Los registros de auditoría interna asociados pueden conservarse un tiempo limitado por motivos de seguridad, sin que puedan usarse ya para identificarte dentro de la app.
+      Mientras tu cuenta exista. Si la eliminas desde Ajustes → Cuenta, se borran de inmediato tu perfil, tu historial de entrenamientos, tu peso corporal, tus fotos, tus comentarios y reacciones, y a quién seguías. Los registros de auditoría interna asociados pueden conservarse un tiempo limitado por motivos de seguridad, sin que puedan usarse ya para identificarte dentro de la app. Los datos de tus pagos se conservan el tiempo que exige la ley.
     </p>
 
     <h4 className="sec">7. Tus derechos</h4>

@@ -19,7 +19,7 @@ export default function Terms() {
       <div style={{ flex: 1, marginLeft: 10 }}><h1>Términos de servicio</h1></div>
     </div>
     <div className="small dim" style={{ margin: '-6px 2px 20px', lineHeight: 1.5 }}>
-      Última actualización: septiembre de 2026. Este documento es un borrador redactado de buena fe para la fase de acceso anticipado de Forvia — no ha sido revisado por un abogado y no debe tratarse como asesoría legal definitiva.
+      Última actualización: enero de 2027. Este documento es un borrador redactado de buena fe para la fase de acceso anticipado de Forvia — no ha sido revisado por un abogado y no debe tratarse como asesoría legal definitiva.
     </div>
 
     <h4 className="sec">1. Quiénes somos y qué es Forvia</h4>
@@ -54,17 +54,37 @@ export default function Terms() {
       Lo que publicas en Forvia (nombre, biografía, foto de perfil, comentarios, entrenamientos que hagas públicos) sigue siendo tuyo. Nos das permiso únicamente para almacenarlo y mostrarlo dentro de la app tal y como la propia función que usaste indica (por ejemplo, un entreno que marcas como público se muestra a las personas que te siguen).
     </p>
 
-    <h4 className="sec">5. Sin garantías</h4>
+    <h4 className="sec">5. Suscripción Pro y créditos de IA</h4>
+    <p className="muted small" style={{ lineHeight: 1.5 }}>
+      Forvia se puede usar gratis. La suscripción <strong>Pro</strong> es opcional y añade las funciones que se indican en Ajustes → Suscripción. Hay un plan mensual y uno anual; el precio, con IVA incluido, se muestra antes de pagar. Solo se contrata en la web, y vale también para la app de Android.
+    </p>
+    <p className="muted small" style={{ lineHeight: 1.5 }}>
+      La suscripción <strong>se renueva sola</strong> al final de cada periodo, por el mismo importe, hasta que la canceles. Puedes cancelarla cuando quieras desde Ajustes → Suscripción: conservas Pro hasta el final del periodo ya pagado y no se te vuelve a cobrar. Si eliminas tu cuenta, la suscripción se cancela en ese momento.
+    </p>
+    <p className="muted small" style={{ lineHeight: 1.5 }}>
+      Si un cobro falla, te avisamos y lo volvemos a intentar durante un máximo de 14 días. Si no se resuelve, pierdes Pro, pero no tus datos.
+    </p>
+    <p className="muted small" style={{ lineHeight: 1.5 }}>
+      El descuento por prestigio se aplica al contratar, según el prestigio que tengas entonces, y se mantiene en las renovaciones. Si cambiamos el precio, no afectará a tu suscripción sin avisarte antes.
+    </p>
+    <p className="muted small" style={{ lineHeight: 1.5 }}>
+      Los créditos de escaneo con IA son un pago único: se gastan al usarlos y no se renuevan.
+    </p>
+    <p className="muted small" style={{ lineHeight: 1.5 }}>
+      [Pendiente de revisión legal antes de activar los cobros: derecho de desistimiento de 14 días, devoluciones y datos fiscales del vendedor.]
+    </p>
+
+    <h4 className="sec">6. Sin garantías</h4>
     <p className="muted small" style={{ lineHeight: 1.5 }}>
       Al ser software en fase alpha, Forvia se ofrece "tal cual", sin garantía de disponibilidad continua, ausencia de errores, o conservación perfecta de todos los datos. Hacemos lo posible por cuidar tu información, pero en esta fase no podemos garantizar que nunca vaya a haber una pérdida de datos o una interrupción del servicio.
     </p>
 
-    <h4 className="sec">6. Cambios</h4>
+    <h4 className="sec">7. Cambios</h4>
     <p className="muted small" style={{ lineHeight: 1.5 }}>
       Podemos actualizar estos términos mientras el producto evolucione, especialmente durante esta fase alpha. Si el cambio es relevante, avisaremos dentro de la propia app.
     </p>
 
-    <h4 className="sec">7. Contacto</h4>
+    <h4 className="sec">8. Contacto</h4>
     <p className="muted small" style={{ lineHeight: 1.5, marginBottom: 4 }}>
       Cualquier duda sobre estos términos: <a href="mailto:nebulasystemsinfo@gmail.com">nebulasystemsinfo@gmail.com</a>.
     </p>

@@ -8,6 +8,7 @@ import { aiScanStatus } from '../lib/api.js'
 import Icon from '../components/Icon.jsx'
 import { Section, MethodCard } from '../components/ui.jsx'
 import { barcodeScanSheet, scanMacrosSheet, aiScanSheet, startMealCreate, logFoodItem } from '../sheets.jsx'
+import { MOBILE } from '../lib/mobile.js'
 
 // Landing page for "Log it"/"Log more" — was a direct jump into the search sheet, which left
 // no room for the other ways to add a food (barcode, OCR) without burying them as rows inside
@@ -58,7 +59,7 @@ export default function NutritionLog() {
         {canScan && <MethodCard icon="barcode" label={t('Scan barcode')} onClick={() => barcodeScanSheet(dateIso, mealKey)} />}
         {aiStatus?.enabled
           ? <MethodCard icon="sparkles" label={t('Scan with AI')}
-              sub={aiStatus.credits > 0 ? t('{0} credits left', aiStatus.credits) : t('Buy credits')}
+              sub={aiStatus.credits > 0 || MOBILE ? t('{0} credits left', aiStatus.credits) : t('Buy credits')}
               onClick={() => aiStatus.credits > 0 ? aiScanSheet(dateIso, mealKey) : nav('/settings/ai-credits')} />
           : <MethodCard icon="sparkles" label={t('Scan with AI')} sub={t('Coming soon')} disabled />}
       </div>

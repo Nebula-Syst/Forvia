@@ -29,6 +29,8 @@ const COLLECTIONS = [
   // (AI_SCANS_PER_DAY counts both, since both cost real OpenAI spend), and one row per credited
   // Stripe Checkout purchase (dedupes a retried webhook delivery by session id).
   'aiScans', 'aiCreditPurchases',
+  // One row per Stripe subscription to Pro — see subscriptions.js.
+  'subscriptions',
 ];
 const tableFor = name => 'kv_' + name.replace(/[A-Z]/g, c => '_' + c.toLowerCase());
 
