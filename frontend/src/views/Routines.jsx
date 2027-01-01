@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { exCount, uid } from '../lib/format.js'
 import { t } from '../lib/i18n.js'
-import { planToolsSheet, deleteRoutine } from '../sheets.jsx'
+import { planToolsSheet, starterPlansSheet, deleteRoutine } from '../sheets.jsx'
 import Icon from '../components/Icon.jsx'
 import { glyphOf, DEFAULT_GLYPH } from '../lib/glyphs.js'
 
@@ -43,6 +43,11 @@ export default function Routines() {
       <div className="item" onClick={createRoutine}>
         <span className="lrow-i"><Icon name="plus" /></span>
         <div className="grow"><div className="tt">{t('New routine')}</div></div>
+      </div>
+      <div className="item" onClick={starterPlansSheet}>
+        <span className="lrow-i"><Icon name="sparkles" /></span>
+        <div className="grow"><div className="tt">{t('Starter plans')}</div><div className="ss">{t('Ready-made routines to start with')}</div></div>
+        <Icon name="chevronRight" className="chev" />
       </div>
     </div>
   </>
