@@ -16,7 +16,7 @@
 //   · fewer sets than prescribed                       → miss
 // So a session that fell apart can never advance the load as though it had succeeded.
 
-import { modeOf, repStep } from './history.js'
+import { modeOf, repStep, repsAt, hasRepScheme, hasWeightScheme, plannedAt } from './history.js'
 import { EXIDX } from './exercises.js'
 import { isWarmupRow } from './workout-model.js'
 
@@ -71,6 +71,9 @@ export function policyFor(cfg, routine, mode) {
   const m = mode || modeOf(cfg || {})
   const allowed = POLICIES_FOR[m] || ['off']
   const pick = (cfg && cfg.prog) || (routine && routine.prog) || (m === 'reps' ? 'linear' : 'off')
+  // Double progression moves every set through one shared rep range, which a different target per
+  // set does not have. Such an exercise adds weight once each set meets its own target.
+  if (pick === 'double' && m === 'reps' && hasRepScheme(cfg)) return 'linear'
   return allowed.includes(pick) ? pick : 'off'
 }
 
@@ -120,22 +123,27 @@ export function readSession(entry, fallback) {
   }
   const goal = target.reps || 0
   const reps = sets.map(s => (s.done ? (s.r || 0) : 0))
+  const goals = sets.map((_, i) => repsAt(target, i) || 0)   // one per set: they may differ (#90)
   return {
-    mode, goal, reps,
+    mode, goal, goals, reps,
     weight: Math.max(0, ...sets.filter(s => s.done).map(s => s.w || 0)),
+    loads: sets.map(s => s.w || 0),
     count: reps.length,                                   // the dimension bodyweight work grows (#33)
     low: reps.length ? Math.min(...reps) : 0,
     amrap: reps.length ? reps[reps.length - 1] : 0,       // Greyskull's final set
-    ok: goal > 0 && enough && reps.length > 0 && reps.every(r => r >= goal)
+    ok: goal > 0 && enough && reps.length > 0 && reps.every((r, i) => r >= goals[i])
   }
 }
+
+// The weights a plan gives each set, as something to compare. '' when they all share one.
+const schemeOf = cfg => (hasWeightScheme(cfg) ? cfg.weightBySet.join('-') : '')
 
 /** Every past session for one exercise, oldest first. `fallback` — see readSession. */
 export function sessionsFor(S, exId, fallback) {
   const out = []
   ;(S.workouts || []).forEach(w => {
     const entry = w.entries.find(e => e.id === exId)
-    if (entry && entry.sets.some(s => s.done && !isWarmupRow(s))) out.push({ d: w.d, ...readSession(entry, fallback) })
+    if (entry && entry.sets.some(s => s.done && !isWarmupRow(s))) out.push({ d: w.d, scheme: schemeOf(entry.target), ...readSession(entry, fallback) })
   })
   return out
 }
@@ -165,8 +173,12 @@ export function nextPrescription(S, cfg, routine) {
   const inc = cfg.inc > 0 ? cfg.inc : (mode === 'time' ? DEFAULT_SEC_INCREMENT : defaultIncrement(cfg.id, unit))
   if (policy === 'off') return { policy, kind: 'off' }
 
-  const sessions = sessionsFor(S, cfg.id, cfg).filter(s => s.mode === mode)
+  const all = sessionsFor(S, cfg.id, cfg).filter(s => s.mode === mode)
+  // Only sessions planned with these same weights say how this plan is going: "a step more" than
+  // 60-70-80 means nothing once the plan reads 50-50-60, or one weight for every set (#90).
+  const sessions = mode === 'reps' ? all.filter(s => s.scheme === schemeOf(cfg)) : all
   const last = sessions[sessions.length - 1]
+  if (!last && all.length) return { policy, kind: 'first', why: ['New weights in your plan — this session sets the baseline.'] }
   if (!last) return { policy, kind: 'first', why: ['Nothing logged yet — this session sets the baseline.'] }
 
   const stalls = stallCount(sessions)
@@ -185,12 +197,30 @@ export function nextPrescription(S, cfg, routine) {
   }
 
   const w = last.weight
+  // The load a rule decided, from the one used last time. With a weight per set each one moves on
+  // from its own, so the shape stays; `text` is how the explanation names it.
+  const load = move => {
+    if (!hasWeightScheme(cfg)) return { fields: { weight: move(w) }, text: move(w) }
+    const weightBySet = Array.from({ length: Math.max(1, cfg.sets || cfg.weightBySet.length) },
+      (_, i) => (last.loads[i] > 0 ? move(last.loads[i]) : plannedAt(cfg, 'weight', i) || 0))
+    return { fields: { weight: Math.max(...weightBySet), weightBySet }, text: weightBySet.join('-') }
+  }
   // Bodyweight work carries no external load, so there is nothing to add or take away —
   // "deload your push-ups to 2.5 kg" is not advice. Progress in reps instead. This runs ahead
   // of the individual policies because it is true for all of them. Note the trigger is the
   // *logged* weight, not the `bw` flag: a dip done with a belt has a load to progress and
   // belongs on the normal policies, and a barbell lift logged at 0 has nothing to add to.
-  if (w <= 0) {
+  // A weight per set is never that: its unloaded sets are part of the plan.
+  if (w <= 0 && !hasWeightScheme(cfg)) {
+    // Different reps per set: each one goes up by a step and the shape stays. A rep ceiling does
+    // not apply, there being no single number to compare it with.
+    if (hasRepScheme(cfg)) {
+      const n = Math.max(1, cfg.sets || cfg.repsBySet.length)
+      const now = Array.from({ length: n }, (_, i) => repsAt(cfg, i))
+      if (!last.ok) return { policy, kind: 'hold', weight: 0, repsBySet: now, why: ['Bodyweight — same target again until every set is clean.'] }
+      const up = now.map(r => r + repStep(cfg))
+      return { policy, kind: 'up', weight: 0, repsBySet: up, why: ['Bodyweight — every rep last time, so go for {0} this time.', up.join('-')] }
+    }
     const goal = last.goal || cfg.reps || 0
     if (!last.ok || goal <= 0) return { policy, kind: 'hold', weight: 0, reps: goal || undefined, why: ['Bodyweight — same target again until every set is clean.'] }
     // A ceiling turns "+1 rep forever" into a plan (issue #33). Past the top of the range the
@@ -212,38 +242,38 @@ export function nextPrescription(S, cfg, routine) {
   if (policy === 'double') {
     const top = cfg.reps || last.goal || 10
     const bottom = Math.min(cfg.repsMin || Math.max(1, top - 2), top)
-    if (last.ok) return { policy, kind: 'up', weight: snap(w + inc, inc), reps: bottom, why: ['Top of the rep range in every set — {0} {1} more, back to {2} reps.', inc, unit, bottom] }
+    if (last.ok) return { policy, kind: 'up', ...load(v => snap(v + inc, inc)).fields, reps: bottom, why: ['Top of the rep range in every set — {0} {1} more, back to {2} reps.', inc, unit, bottom] }
     if (stalls >= deloadAt) {
-      const dw = deloadTo(w, inc)
-      return { policy, kind: 'deload', weight: dw, reps: bottom, why: ['Stalled {0} sessions — deload to {1} {2}.', stalls, dw, unit] }
+      const { fields, text: dw } = load(v => deloadTo(v, inc))
+      return { policy, kind: 'deload', ...fields, reps: bottom, why: ['Stalled {0} sessions — deload to {1} {2}.', stalls, dw, unit] }
     }
     const aim = Math.min(top, Math.max(bottom, last.low + repStep(cfg)))
-    return { policy, kind: 'hold', weight: w, reps: aim, why: ['Same weight — aim for {0} reps this time.', aim] }
+    return { policy, kind: 'hold', ...load(v => v).fields, reps: aim, why: ['Same weight — aim for {0} reps this time.', aim] }
   }
 
   // linear + greyskull
   if (last.ok) {
     // Greyskull's final set is taken to failure: double the target reps there and you have
     // earned a double jump.
-    const dbl = policy === 'greyskull' && last.goal > 0 && last.amrap >= last.goal * 2
+    const dbl = policy === 'greyskull' && last.goal > 0 && last.amrap >= last.goals[last.goals.length - 1] * 2
     const step = dbl ? inc * 2 : inc
     return {
-      policy, kind: 'up', weight: snap(w + step, inc),
+      policy, kind: 'up', ...load(v => snap(v + step, inc)).fields,
       why: dbl
         ? ['Last set hit {0} reps — twice the target, so take a double jump of {1} {2}.', last.amrap, step, unit]
         : ['Every rep last time — {0} {1} more.', step, unit]
     }
   }
   if (stalls >= deloadAt) {
-    const dw = deloadTo(w, inc)
+    const { fields, text: dw } = load(v => deloadTo(v, inc))
     return {
-      policy, kind: 'deload', weight: dw,
+      policy, kind: 'deload', ...fields,
       why: stalls > 1
         ? ['Missed reps {0} sessions running — reset to {1} {2} and work back up.', stalls, dw, unit]
         : ['Missed reps — reset to {0} {1} and work back up.', dw, unit]
     }
   }
-  return { policy, kind: 'hold', weight: w, why: ['Missed reps last time — same weight again ({0} of {1} to go).', deloadAt - stalls, deloadAt] }
+  return { policy, kind: 'hold', ...load(v => v).fields, why: ['Missed reps last time — same weight again ({0} of {1} to go).', deloadAt - stalls, deloadAt] }
 }
 
 /**
@@ -252,14 +282,17 @@ export function nextPrescription(S, cfg, routine) {
  */
 export function applyPrescription(sets, p) {
   if (!p || p.kind === 'off' || p.kind === 'first') return sets
+  let work = -1
   const out = sets.map(s => {
+    if (!isWarmupRow(s)) work++
     // Never rewrite a logged set, and never rewrite a warm-up: the prescription speaks to
     // the work rows only (a ticked warm-up falling through here would be the data-loss the
     // cascade fix removed, two files over).
     if (s.done || isWarmupRow(s)) return s
     const o = { ...s }
-    if (p.weight != null) o.w = p.weight
+    if (p.weight != null) o.w = plannedAt(p, 'weight', work)
     if (p.reps != null) o.r = p.reps
+    if (p.repsBySet) o.r = repsAt(p, work)
     if (p.sec != null) o.sec = p.sec
     return o
   })

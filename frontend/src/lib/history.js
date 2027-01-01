@@ -124,6 +124,56 @@ export function setLabel(id, s, cfg, { effort = true } = {}) {
   }
   return `${fmtNum(s.w || 0)}×${reps}` + (effort ? effortTail(s) : '')
 }
+/* ---- reps and weight per set (issue #90) ----
+ * `repsBySet` ([10, 8, 6, 4]) and `weightBySet` ([60, 70, 80, 90]) exist only while the sets differ.
+ * `reps` and `weight` are always there too, so a config whose sets all match keeps the shape it had,
+ * and anything that only knows those (an older build, an older plan file) still reads a sensible
+ * number: the first set's reps, and the heaviest weight, which is what progression goes by.
+ */
+const BY_SET = { reps: 'repsBySet', weight: 'weightBySet' }
+const hasScheme = (cfg, f) => Array.isArray(cfg?.[BY_SET[f]]) && cfg[BY_SET[f]].length > 0
+export const hasRepScheme = cfg => hasScheme(cfg, 'reps')
+export const hasWeightScheme = cfg => hasScheme(cfg, 'weight')
+// What set `i` of a field holds, blank included. Sets past the end repeat the last one.
+export const plannedAt = (cfg, f, i) => (hasScheme(cfg, f) ? cfg[BY_SET[f]][Math.min(i, cfg[BY_SET[f]].length - 1)] : cfg?.[f])
+export function repsAt(cfg, i) {
+  const v = plannedAt(cfg, 'reps', i)
+  return v > 0 ? v : cfg?.reps
+}
+// The fields for a list with one value per set. A blank (null) is a field being retyped: it is kept,
+// so the row can stay empty meanwhile, but never becomes the plain value.
+export function bySetFields(f, list) {
+  if (list.every(v => v === list[0])) return { [f]: list[0] }
+  return { [f]: f === 'weight' ? Math.max(...list.map(v => v || 0)) : list.find(v => v > 0), [BY_SET[f]]: list }
+}
+const plannedList = (cfg, f) => Array.from({ length: Math.max(1, Math.round(cfg.sets) || 1) }, (_, i) => plannedAt(cfg, f, i))
+function putPlanned(cfg, f, list) {
+  delete cfg[BY_SET[f]]
+  Object.assign(cfg, bySetFields(f, list))
+}
+// The three edits a routine row allows. They mutate `cfg`, like every other edit in a store draft.
+export function setPlannedAt(cfg, f, i, value) {
+  const list = plannedList(cfg, f)
+  list[i] = value
+  putPlanned(cfg, f, list)
+}
+export function addPlannedSet(cfg) {
+  cfg.sets = (Math.round(cfg.sets) || 1) + 1
+  for (const f in BY_SET) if (hasScheme(cfg, f)) putPlanned(cfg, f, plannedList(cfg, f))
+}
+export function removePlannedSet(cfg, i) {
+  const n = Math.round(cfg.sets) || 1
+  if (n <= 1) return
+  for (const f in BY_SET) if (hasScheme(cfg, f)) putPlanned(cfg, f, plannedList(cfg, f).filter((_, j) => j !== i))
+  cfg.sets = n - 1
+}
+// "60", or "60-70-80" when the sets differ.
+export const weightText = cfg => (hasWeightScheme(cfg) ? plannedList(cfg, 'weight') : [cfg.weight]).map(w => fmtNum(w || 0)).join('-')
+// "10", or "10-8-6-4" when the sets differ. `per` maps each number (half of it, per side).
+export function repsText(cfg, per = r => r) {
+  if (!hasRepScheme(cfg)) return String(per(cfg.reps))
+  return plannedList(cfg, 'reps').map((_, i) => per(repsAt(cfg, i))).join('-')
+}
 // Default config for a freshly added exercise.
 export function defaultConfig(id, mode) {
   const m = mode || modeOf({ id })
@@ -140,12 +190,12 @@ export function exLine(cfg, unit) {
   const mode = modeOf(cfg)
   const n = cfg.sets || 1
   // Added weight reads as added: "+10 kg" on a dip belt, "60 kg" on a barbell.
-  const load = cfg.weight ? ' · ' + (isBw(cfg) ? '+' : '') + fmtNum(cfg.weight) + ' ' + unit : ''
+  const load = cfg.weight ? ' · ' + (isBw(cfg) ? '+' : '') + weightText(cfg) + ' ' + unit : ''
   if (mode === 'cardio') return `${n} × ${cfg.min || 20} min @ ${fmtNum(cfg.speed || 8)} km/h`
   if (mode === 'time') return `${n} × ${fmtSec(cfg.sec || 45)}${load}`
   // This is the line with room for it, so the split is spelled out: "3 × 16 · 8/side".
-  const split = isPerSide(cfg) ? ' · ' + t('{0}/side', fmtNum(sideReps(cfg.reps))) : ''
-  return `${n} × ${cfg.reps}${load}${split}`
+  const split = isPerSide(cfg) ? ' · ' + t('{0}/side', repsText(cfg, r => fmtNum(sideReps(r)))) : ''
+  return `${n} × ${repsText(cfg)}${load}${split}`
 }
 
 // Drop superset ids that no longer have an adjacent partner (after unlink/reorder/remove).
@@ -270,6 +320,10 @@ export function buildSets(S, cfg, options = {}) {
   // Last time's set at the same position, falling back to its final set when the plan grew.
   const prevAt = i => (last ? (last.sets[i] || last.sets[last.sets.length - 1]) : null)
 
+  // Weights planned set by set win over history, like reps do. A set left at 0 has none planned,
+  // except on bodyweight work, where 0 means no belt.
+  const weightPlanned = i => hasWeightScheme(cfg) && !preferLast && (plannedAt(cfg, 'weight', i) > 0 || isBw(cfg))
+
   if (mode === 'cardio') {
     for (let i = 0; i < n; i++) {
       const prev = prevAt(i)
@@ -283,18 +337,25 @@ export function buildSets(S, cfg, options = {}) {
       // exercise from reps to time must not seed the duration from a rep count.
       const prev = prevAt(i)
       const carried = prev && prev.sec > 0 ? prev : null
-      sets.push({ sec: carried ? carried.sec : (cfg.sec || 45), w: carried ? (carried.w || 0) : (cfg.weight || 0), done: false })
+      sets.push({ sec: carried ? carried.sec : (cfg.sec || 45), w: weightPlanned(i) ? plannedAt(cfg, 'weight', i) : carried ? (carried.w || 0) : (cfg.weight || 0), done: false })
     }
     return sets
   }
-  const conf = S.exWeights[cfg.id]
+  // The confirmed weight is one number, the heaviest: it says nothing about the other sets of a plan
+  // that has, or last time had, a weight for each.
+  const conf = hasWeightScheme(cfg) || hasWeightScheme(last?.target) ? null : S.exWeights[cfg.id]
+  // Back to one weight for every set: start from it, not from last time's different ones.
+  const evened = !hasWeightScheme(cfg) && hasWeightScheme(last?.target) && cfg.weight > 0
   for (let i = 0; i < n; i++) {
     const prev = prevAt(i)
     const usable = prev && prev.r > 0 ? prev : null
     // Planned sessions may use the confirmed working weight, while freestyle should reproduce
     // the load of each matching set when that option is requested.
-    const w = preferLast && usable ? usable.w : (conf && conf.w > 0 ? conf.w : (usable ? usable.w : cfg.weight))
-    sets.push({ w, r: usable ? usable.r : cfg.reps, done: false })
+    const w = weightPlanned(i) ? plannedAt(cfg, 'weight', i) : preferLast && usable ? usable.w : evened ? cfg.weight : (conf && conf.w > 0 ? conf.w : (usable ? usable.w : cfg.weight))
+    // Reps planned set by set are the point of the plan, so they win over last time's; a single
+    // target keeps seeding from history as it always has.
+    const planned = hasRepScheme(cfg) && !preferLast
+    sets.push({ w, r: usable && !planned ? usable.r : repsAt(cfg, i), done: false })
   }
   return sets
 }

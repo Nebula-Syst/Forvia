@@ -13,7 +13,7 @@
 // still accepts an older file's `week` field, it's just never read.
 
 import { EXIDX, isBodyweightEq } from './exercises.js'
-import { modeOf, fmtSec, isBw, isPerSide, sideReps } from './history.js'
+import { modeOf, fmtSec, isBw, isPerSide, sideReps, hasRepScheme, hasWeightScheme, repsText, weightText } from './history.js'
 import { uid, todayISO, fmtNum, exCount } from './format.js'
 import { t, nameFor } from './i18n-core.js'
 
@@ -32,9 +32,12 @@ function cleanEx(e) {
     o.mode = 'time'
     if (e.sec != null) o.sec = e.sec
     if (e.weight) o.weight = e.weight
+    if (hasWeightScheme(e)) o.weightBySet = [...e.weightBySet]
   } else {
     if (e.reps != null) o.reps = e.reps
+    if (hasRepScheme(e)) o.repsBySet = [...e.repsBySet]
     if (e.weight) o.weight = e.weight
+    if (hasWeightScheme(e)) o.weightBySet = [...e.weightBySet]
   }
   // How the exercise is logged travels too (issues #31/#32) — the bodyweight flag only when
   // it disagrees with the catalogue, since agreeing is what the other end already assumes.
@@ -141,10 +144,10 @@ function scheme(e, unit) {
     const body = `${e.min || 20} min @ ${fmtNum(e.speed || 8)} km/h`
     return sets > 1 ? `${sets} × ${body}` : body
   }
-  let s = mode === 'time' ? `${sets} × ${fmtSec(e.sec || 45)}` : `${sets} × ${e.reps ?? 10}`
-  if (e.weight) s += ` · ${isBw(e) ? '+' : ''}${fmtNum(e.weight)} ${unit}`
+  let s = mode === 'time' ? `${sets} × ${fmtSec(e.sec || 45)}` : `${sets} × ${repsText({ ...e, reps: e.reps ?? 10 })}`
+  if (e.weight) s += ` · ${isBw(e) ? '+' : ''}${weightText(e)} ${unit}`
   // A printed plan is read at the rack, so the split earns its four characters.
-  if (mode !== 'time' && isPerSide(e)) s += ` · ${t('{0}/side', fmtNum(sideReps(e.reps ?? 10)))}`
+  if (mode !== 'time' && isPerSide(e)) s += ` · ${t('{0}/side', repsText({ ...e, reps: e.reps ?? 10 }, r => fmtNum(sideReps(r))))}`
   return s
 }
 
