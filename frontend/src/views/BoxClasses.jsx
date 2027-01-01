@@ -194,9 +194,9 @@ export default function BoxClasses() {
                   )
                   // A full class still offers the waitlist regardless of the limit (waitlisting
                   // hasn't claimed a seat yet) — this only blocks an attempt that would actually
-                  // book one. remaining is null for an unlimited plan — checked explicitly rather
-                  // than `<= 0`, since `null <= 0` is true in JS and would wrongly block it.
-                  if (!c.myStatus && c.booked < c.capacity && myPlan && myPlan.remaining != null && myPlan.remaining <= 0) return (
+                  // book one. Per class and not from myPlan.remaining, which is this month's: the
+                  // schedule also shows next month's classes, and those have their own count.
+                  if (!c.myStatus && c.booked < c.capacity && c.limitReached) return (
                     <div className="muted small" style={{ marginTop: 10, textAlign: 'center' }}>{t('You’ve reached your plan’s monthly class limit.')}</div>
                   )
                   return (
