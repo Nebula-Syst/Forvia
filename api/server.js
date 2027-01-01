@@ -831,6 +831,13 @@ function scanForTasks(req, user, state) {
 // (×3), never more, even if an admin adds/removes tiers later. A Free account always gets 1 (no
 // bonus, no matter the streak).
 const STREAK_XP_MAX_MULTIPLIER = 3;
+// Calendar months, so twelve of them are a year. 31 January plus one is the last day of February.
+function addMonths(ms, months) {
+  const d = new Date(ms), day = d.getUTCDate();
+  d.setUTCMonth(d.getUTCMonth() + months);
+  if (d.getUTCDate() !== day) d.setUTCDate(0);
+  return d.getTime();
+}
 // Pro is permanent when admin-granted (no proUntil at all) and time-boxed when bought with
 // Forvia Coin (proUntil is set, extended on each redemption rather than reset — see
 // POST /api/ads/redeem). Every place that used to read the bare `user.pro` boolean reads this
@@ -1835,8 +1842,8 @@ const routes = {
     json(res, 200, { streakBonus });
   },
 
-  // No billing exists yet (SettingsSubscription.jsx is catalog-only) — this is the only way
-  // an account becomes Pro for now, same "admin nudge, real mechanism later" posture as
+  // Pro is paid for by hand (SettingsSubscription.jsx says how to ask for it) — this is the only
+  // way an account becomes Pro for now, same "admin nudge, real mechanism later" posture as
   // adminXpAdjust/streakBonus above.
 
 
@@ -1844,7 +1851,8 @@ const routes = {
   // before), or grant a specific number of months — for a user paying manually in cash/transfer
   // rather than through a card. A months-grant extends whatever's left rather than overwriting
   // it (same "stack, don't reset" rule the coin-redeemed Pro day already uses below), so a
-  // second manual payment next month just adds on top instead of losing unused time.
+  // second manual payment next month just adds on top instead of losing unused time. Months never
+  // replace a permanent Pro: that would quietly give it an end, so it has to be revoked first.
   'POST /api/admin/user/pro': async (req, res) => {
     const admin = requireAdmin(req, res); if (!admin) return;
     const body = await readBody(req);
@@ -1853,19 +1861,23 @@ const routes = {
     if (body.revoke) {
       await patchUser(u.id, { pro: false, proUntil: null });
       audit(req, 'admin.user.pro', { user: admin, target: u, msg: 'revoked' });
+      wsSend(u.id, { type: 'rank:changed' });
       return json(res, 200, { pro: false, proUntil: null });
     }
     if (body.permanent) {
       await patchUser(u.id, { pro: true, proUntil: null });
       audit(req, 'admin.user.pro', { user: admin, target: u, msg: 'permanent' });
+      wsSend(u.id, { type: 'rank:changed' });
       return json(res, 200, { pro: true, proUntil: null });
     }
     const months = Math.round(Number(body.months));
     if (!Number.isFinite(months) || months <= 0) return json(res, 400, { error: 'choose permanent or a positive number of months' });
-    const base = Math.max(Date.now(), u.pro ? (u.proUntil || 0) : 0);
-    const proUntil = base + months * 30 * 24 * 60 * 60 * 1000;
+    if (months > 120) return json(res, 400, { error: 'at most 120 months at a time' });
+    if (u.pro && !u.proUntil) return json(res, 400, { error: 'this account has Pro for good — revoke it first' });
+    const proUntil = addMonths(Math.max(Date.now(), u.pro ? u.proUntil : 0), months);
     await patchUser(u.id, { pro: true, proUntil });
     audit(req, 'admin.user.pro', { user: admin, target: u, msg: `+${months}mo -> ${new Date(proUntil).toISOString()}` });
+    wsSend(u.id, { type: 'rank:changed' });
     json(res, 200, { pro: true, proUntil });
   },
 
@@ -2228,6 +2240,8 @@ const routes = {
       }
       const patch = {};
       if (item === 'pro') {
+        // A day on top of Pro for good would turn it into Pro that ends tomorrow.
+        if (user.pro && !user.proUntil) return json(res, 400, { error: 'you already have Pro' });
         // Stacks rather than resets — redeeming again while already Pro extends from whichever is
         // later, the existing expiry or now, so back-to-back redemptions correctly add up.
         const live = await coreRead('/internal/user?uid=' + encodeURIComponent(user.id), 'user');
