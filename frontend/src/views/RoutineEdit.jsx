@@ -4,7 +4,7 @@ import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { exOr, isCardio } from '../lib/exercises.js'
 import { t, nameFor } from '../lib/i18n.js'
-import { supersetUnits, cleanupSg, lastEntryFor, setLabel, modeOf, isBw, defaultConfig, freestyleConfig, pairAdjacent, unpairSuperset, hasRepScheme, setRepsAt, addPlannedSet, removePlannedSet } from '../lib/history.js'
+import { supersetUnits, cleanupSg, lastEntryFor, setLabel, modeOf, isBw, defaultConfig, freestyleConfig, pairAdjacent, unpairSuperset, plannedAt, setPlannedAt, addPlannedSet, removePlannedSet } from '../lib/history.js'
 import { Thumb } from '../components/Media.jsx'
 import { glyphPicker, exercisePicker, exConfigSheet, confirmSheet, exerciseDetailSheet } from '../sheets.jsx'
 import Icon from '../components/Icon.jsx'
@@ -15,9 +15,9 @@ import { loadOfRoutine, rankOf, MUSCLE_NAME } from '../lib/muscles.js'
 
 // One exercise's plan: same table look as the live workout (issue #64) — series/previous/
 // weight/reps, no checkbox column since nothing here is "done" yet, just prepared. Every row
-// is the same set repeated `e.sets` times (the scoped decision on issue #64), so editing a weight,
-// a time or a speed in any row edits them all. Reps are the exception (issue #90): each row has its
-// own, for a 10-8-6-4. The slot the checkbox used to fill instead removes that one row.
+// is the same set repeated `e.sets` times (the scoped decision on issue #64), so editing a time or a
+// speed in any row edits them all. Reps and weight are the exception (issue #90): each row has its
+// own, for a 10-8-6-4 or a 60-70-80-90. The slot the checkbox used to fill instead removes that one row.
 function RoutineExBlock({ e, S, onField, onAddSet, onRemoveSet, onMenu }) {
   const ex = exOr(e.id)
   const cardio = isCardio(ex.id)
@@ -35,10 +35,9 @@ function RoutineExBlock({ e, S, onField, onAddSet, onRemoveSet, onMenu }) {
     : timed ? loadCol
       : repCol
   const n = Math.max(1, Math.round(e.sets) || 1)
-  const valueOf = (col, j) => (col.f === 'reps' && hasRepScheme(e) ? e.repsBySet[Math.min(j, e.repsBySet.length - 1)] : e[col.f])
   const cell = (col, j) => (
     <div className={'setcell ' + (col === col1 ? 'w' : 'r') + (col.ghost ? ' wghost' : '')}>
-      {!col.ghost && <NumberField decimal={col.dec} value={valueOf(col, j) ?? ''}
+      {!col.ghost && <NumberField decimal={col.dec} value={plannedAt(e, col.f, j) ?? ''}
         onChange={v => onField(col.f, v, j)} className="setval" maxLength={6} />}
     </div>
   )
@@ -112,7 +111,7 @@ export default function RoutineEdit() {
   if (!r) return null
 
   const edit = fn => update(s => { fn(s.routines.find(x => x.id === id).ex) })
-  const setField = (i, f, v, row) => edit(x => { if (f === 'reps') setRepsAt(x[i], row, v); else x[i][f] = v })
+  const setField = (i, f, v, row) => edit(x => { if (f === 'reps' || f === 'weight') setPlannedAt(x[i], f, row, v); else x[i][f] = v })
   const pairAt = (first, second) => edit(x => x.splice(0, x.length, ...pairAdjacent(x, first, second)))
   const unpairAt = i => edit(x => x.splice(0, x.length, ...unpairSuperset(x, i)))
   const replaceExercise = (i, newEx) => edit(x => {

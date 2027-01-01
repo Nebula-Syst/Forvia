@@ -3,7 +3,7 @@ import { useStore, hasData } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
 import { EXDB, EXIDX, BODYPARTS, isCardio, isBodyweightEq, allExercises, equipmentOf, smOf } from './lib/exercises.js'
 import { fmtDate, fmtNum, fmtVol, fmtDur, durPart, todayISO, uid, exCount, MONTHS_LONG, ACCENTS, normalizeSearch } from './lib/format.js'
-import { lastEntryFor, bestWeightFor, buildSets, workoutVolume, workoutXp, PR_XP, setsDone, setsDoneActive, lastBW, supersetUnits, unitOf, setLabel, defaultConfig, cleanupSg, modeOf, effortOf, isBw, isPerSide, sideReps, workSetsDone, hasRepScheme, repsAt, repFields, repsText } from './lib/history.js'
+import { lastEntryFor, bestWeightFor, buildSets, workoutVolume, workoutXp, PR_XP, setsDone, setsDoneActive, lastBW, supersetUnits, unitOf, setLabel, defaultConfig, cleanupSg, modeOf, effortOf, isBw, isPerSide, sideReps, workSetsDone, hasRepScheme, hasWeightScheme, plannedAt, weightText, repsAt, bySetFields, repsText } from './lib/history.js'
 import { MEASURE_ZONES, lastValueFor, zoneLabel } from './lib/measurements.js'
 import { beep, vibrate } from './lib/sound.js'
 import { t, instrFor, nameFor, getLang, INSTR_LANGS } from './lib/i18n.js'
@@ -1236,6 +1236,8 @@ function ExConfig({ ex, existing, onSave, onDelete, close, routine, initial }) {
   const perSide = isPerSide(c)
   // Keep whatever the other mode already had (sets, weight) and fill only what is missing.
   const setMode = m => setC(x => ({ ...defaultConfig(ex.id, m), ...x, mode: m }))
+  // One number here is one number for every set.
+  const setWeight = v => setC(x => ({ ...x, weight: v, weightBySet: undefined }))
   const save = () => {
     close()
     const sets = Math.max(1, Math.round(c.sets) || (cardio ? 1 : 3))
@@ -1251,8 +1253,9 @@ function ExConfig({ ex, existing, onSave, onDelete, close, routine, initial }) {
     // rather than carrying a flag nothing downstream can read.
     const flags = {}
     if (bw !== isBodyweightEq(ex.id)) flags.bodyweight = bw
+    const load = bySetFields('weight', Array.from({ length: sets }, (_, i) => Math.max(0, plannedAt(c, 'weight', i) || 0)))
     if (cardio) onSave({ sets, min: Math.max(1, Math.round(c.min) || 20), speed: Math.max(0, c.speed || 8) })
-    else if (mode === 'time') onSave({ sets, mode: 'time', sec: Math.max(1, Math.round(c.sec) || 45), weight: Math.max(0, c.weight || 0), ...flags, ...prog })
+    else if (mode === 'time') onSave({ sets, mode: 'time', sec: Math.max(1, Math.round(c.sec) || 45), ...load, ...flags, ...prog })
     else {
       // A unilateral target is stored even: the split has to divide, and a typed 15 would
       // otherwise plan seven reps on one side and eight on the other, every session.
@@ -1260,9 +1263,8 @@ function ExConfig({ ex, existing, onSave, onDelete, close, routine, initial }) {
       const even = r => (perSide ? Math.ceil(r / 2) * 2 : r)
       const reps = even(typed)
       // The set count may have changed here too, so the scheme is cut or extended to match it.
-      const scheme = hasRepScheme(c) ? repFields(Array.from({ length: sets }, (_, i) => even(repsAt(c, i)))) : { reps }
-      if (!scheme.repsBySet) delete scheme.repsBySet
-      const out = { sets, mode: 'reps', ...scheme, weight: Math.max(0, c.weight || 0), ...flags, ...(perSide ? { side: true } : {}), ...prog }
+      const scheme = hasRepScheme(c) ? bySetFields('reps', Array.from({ length: sets }, (_, i) => even(repsAt(c, i)))) : { reps }
+      const out = { sets, mode: 'reps', ...scheme, ...load, ...flags, ...(perSide ? { side: true } : {}), ...prog }
       if (policyFor({ ...c, id: ex.id }, routine, 'reps') === 'double') out.repsMin = Math.min(reps, Math.max(1, Math.round(c.repsMin) || Math.max(1, reps - 2)))
       // A ceiling below the working reps would tell you to add a set on day one.
       if (bw && !out.repsBySet && !(out.weight > 0) && c.repsMax > 0) out.repsMax = Math.max(reps, Math.round(c.repsMax))
@@ -1289,17 +1291,20 @@ function ExConfig({ ex, existing, onSave, onDelete, close, routine, initial }) {
       </> : mode === 'time' ? <>
         <Stepper label={t('Sets')} value={c.sets} step={1} decimal={false} onChange={v => setC(x => ({ ...x, sets: v }))} />
         <Stepper label={t('Seconds')} value={c.sec} step={5} decimal={false} onChange={v => setC(x => ({ ...x, sec: v }))} />
-        <Stepper label={t('Weight ({0})', st.unit)} value={c.weight} step={2.5} onChange={v => setC(x => ({ ...x, weight: v }))} />
+        <Stepper label={t('Weight ({0})', st.unit)} value={c.weight} step={2.5} onChange={setWeight} />
       </> : <>
         <Stepper label={t('Sets')} value={c.sets} step={1} decimal={false} onChange={v => setC(x => ({ ...x, sets: v }))} />
         <Stepper label={t('Reps')} value={c.reps} step={perSide ? 2 : 1} decimal={false} onChange={v => setC(x => ({ ...x, reps: v, repsBySet: undefined }))} />
         {/* On bodyweight work the weight stepper is the click #32 is about, so it is not here
             until there is a belt to describe — see the added-weight row below. */}
-        {!bw && <Stepper label={t('Weight ({0})', st.unit)} value={c.weight} step={2.5} onChange={v => setC(x => ({ ...x, weight: v }))} />}
+        {!bw && <Stepper label={t('Weight ({0})', st.unit)} value={c.weight} step={2.5} onChange={setWeight} />}
       </>}
     </div>
     {mode === 'reps' && hasRepScheme(c) && <div className="small dim" style={{ marginBottom: 18 }}>
       {t('Each set has its own reps: {0}. Changing them here sets the same for all.', repsText(c))}
+    </div>}
+    {!cardio && hasWeightScheme(c) && <div className="small dim" style={{ marginBottom: 18 }}>
+      {t('Each set has its own weight: {0}. Changing it here sets the same for all.', weightText(c) + ' ' + st.unit)}
     </div>}
     {mode === 'time' && !bw && <div className="small dim" style={{ marginBottom: 18 }}>
       {t('A timer runs while you hold the set. Leave the weight at 0 for bodyweight holds.')}
@@ -1308,7 +1313,7 @@ function ExConfig({ ex, existing, onSave, onDelete, close, routine, initial }) {
     {!cardio && <div className="sect-b" style={{ marginBottom: 8 }}>
       <Row icon="figureStrength" iconTint="var(--acc)" title={t('Bodyweight')}
         subtitle={bw ? t('No weight to enter — just log the reps.') : t('Ask for a weight on every set.')}>
-        <Switch checked={bw} onChange={v => setC(x => ({ ...x, bodyweight: v, weight: v ? 0 : x.weight }))} />
+        <Switch checked={bw} onChange={v => setC(x => ({ ...x, bodyweight: v, ...(v ? { weight: 0, weightBySet: undefined } : {}) }))} />
       </Row>
       {mode === 'reps' && <Row icon="shuffle" iconTint="var(--blue)" title={t('Reps per side')}
         subtitle={perSide ? t('You still log the total: {0} is {1} per side.', repsText(c), repsText(c, r => fmtNum(sideReps(r)))) : t('For lunges, single-arm rows and the like.')}>
@@ -1323,7 +1328,7 @@ function ExConfig({ ex, existing, onSave, onDelete, close, routine, initial }) {
     {bw && <>
       <div className="row cfgrow" style={{ marginBottom: 8 }}>
         <Stepper label={t('Added ({0})', st.unit)} value={c.weight || 0} step={2.5}
-          onChange={v => setC(x => ({ ...x, weight: v }))} />
+          onChange={setWeight} />
       </div>
       <div className="small dim" style={{ marginBottom: 18 }}>
         {t('For dips or pull-ups with a belt. Progression then follows the weight.')}

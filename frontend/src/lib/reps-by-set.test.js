@@ -1,7 +1,7 @@
 // A different rep target per set, 10-8-6-4 (issue #90): editing it, starting a workout from it,
 // judging the session against it and sharing it.
 import { describe, it, expect } from 'vitest'
-import { repsAt, setRepsAt, addPlannedSet, removePlannedSet, repsText, exLine, buildSets } from './history.js'
+import { repsAt, setPlannedAt, addPlannedSet, removePlannedSet, repsText, exLine, buildSets } from './history.js'
 import { nextPrescription, applyPrescription, policyFor } from './progression.js'
 import { buildPlanBundle, parsePlan, planPrintHTML } from './plan-share.js'
 
@@ -14,17 +14,17 @@ const session = (target, reps, w = target.weight) => ({ d: '2026-01-01', entries
 describe('editing', () => {
   it('changes one set and leaves the others', () => {
     const c = { id: LIFT, sets: 4, reps: 10 }
-    ;[[1, 8], [2, 6], [3, 4]].forEach(([i, r]) => setRepsAt(c, i, r))
+    ;[[1, 8], [2, 6], [3, 4]].forEach(([i, r]) => setPlannedAt(c, 'reps', i, r))
     expect(c).toEqual({ id: LIFT, sets: 4, reps: 10, repsBySet: [10, 8, 6, 4] })
   })
   it('goes back to one number when every set matches', () => {
     const c = { id: LIFT, sets: 2, reps: 10, repsBySet: [10, 8] }
-    setRepsAt(c, 1, 10)
+    setPlannedAt(c, 'reps', 1, 10)
     expect(c).toEqual({ id: LIFT, sets: 2, reps: 10 })
   })
   it('keeps the other sets while one is blank, and never plans a blank', () => {
     const c = { id: LIFT, sets: 3, reps: 10 }
-    setRepsAt(c, 0, null)
+    setPlannedAt(c, 'reps', 0, null)
     expect(c.repsBySet).toEqual([null, 10, 10])
     expect(repsAt(c, 0)).toBe(10)
   })

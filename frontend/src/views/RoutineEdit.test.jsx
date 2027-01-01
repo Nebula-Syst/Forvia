@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The routine editor's table: reps belong to their row, weight to the exercise (issue #90).
+// The routine editor's table: reps and weight belong to their row (issue #90).
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -41,9 +41,11 @@ describe('RoutineEdit reps', () => {
     expect(shown('r')).toEqual(['10', '8', '6', '4'])
     expect(plan()).toMatchObject({ sets: 4, reps: 10, repsBySet: [10, 8, 6, 4] })
   })
-  it('keeps one weight for the whole exercise', () => {
-    type(inputs('w')[1], '70')
-    expect(shown('w')).toEqual(['70', '70', '70', '70'])
+  it('sets a different weight in each row, leaving the reps alone', () => {
+    ;['60', '70', '80', '90'].forEach((v, i) => type(inputs('w')[i], v))
+    expect(shown('w')).toEqual(['60', '70', '80', '90'])
+    expect(shown('r')).toEqual(['10', '10', '10', '10'])
+    expect(plan()).toMatchObject({ sets: 4, reps: 10, weight: 90, weightBySet: [60, 70, 80, 90] })
   })
   it('removes the row whose bin was pressed', () => {
     ;['10', '8', '6', '4'].forEach((v, i) => type(inputs('r')[i], v))

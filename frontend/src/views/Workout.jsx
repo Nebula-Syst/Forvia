@@ -3,7 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { exOr } from '../lib/exercises.js'
-import { lastEntryFor, buildSets, freestyleConfig, defaultConfig, setsDoneActive, workoutVolume, supersetUnits, unitOf, setLabel, modeOf, isBw, repStep, EFFORT, effortOf, capEffort, cascadeWeight, removeRowAt, pairAdjacent, unpairSuperset, cleanupSg, setLooksOff, bestWeightFor, fmtSec } from '../lib/history.js'
+import { lastEntryFor, buildSets, freestyleConfig, defaultConfig, setsDoneActive, workoutVolume, supersetUnits, unitOf, setLabel, modeOf, isBw, hasWeightScheme, repStep, EFFORT, effortOf, capEffort, cascadeWeight, removeRowAt, pairAdjacent, unpairSuperset, cleanupSg, setLooksOff, bestWeightFor, fmtSec } from '../lib/history.js'
 import { fmtVol, fmtNum, exCount, uid } from '../lib/format.js'
 import { beep, vibrate } from '../lib/sound.js'
 import { t, nameFor } from '../lib/i18n.js'
@@ -493,7 +493,8 @@ function ActiveWorkout() {
     // setting mid-session (or just logging one) never leaves a stale half-state behind.
     if (field === 'w') {
       if (v == null) delete e.sets[i].wManual; else e.sets[i].wManual = true
-      if (S.autoFillWeight !== false) e.sets = cascadeWeight(e.sets, i, v)
+      // A plan with a weight for each set is not copied over: those are different on purpose (#90).
+      if (S.autoFillWeight !== false && !hasWeightScheme(e.target)) e.sets = cascadeWeight(e.sets, i, v)
     }
   })
   const modeAt = idx => modeOf({ ...(A.entries[idx].target || {}), id: A.entries[idx].id })
