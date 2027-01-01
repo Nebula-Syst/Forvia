@@ -70,6 +70,8 @@ export const DEF = {
   // server pull, backup import) still falls back to the `showRir` boolean this replaced and
   // keeps the column it had. See effortOf.
   reminder: { on: false, time: '08:00', tz: null },
+  // Bar weights and plates for the plate calculator, by unit. Empty = the defaults in lib/plates.js.
+  plateSetup: {},
   // Same shape as `reminder` above, but for a missed-meal nudge instead of a missed workout —
   // see lib/mobile.js's syncFoodReminder. Native-only (no server-side web-push counterpart).
   foodReminder: { on: false, time: '20:00', tz: null }, effort: null,

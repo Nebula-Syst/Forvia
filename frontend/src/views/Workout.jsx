@@ -18,6 +18,8 @@ import { glyphOf, DEFAULT_GLYPH } from '../lib/glyphs.js'
 import { isWarmupRow } from '../lib/workout-model.js'
 import { loadOfActive } from '../lib/muscles.js'
 import BodyMap from '../components/BodyMap.jsx'
+import { PlatesButton } from '../components/PlateCalculator.jsx'
+import { barOf } from '../lib/plates.js'
 
 /* ---------- start chooser (no active workout) ---------- */
 // No more "today's plan" to feature above the rest — every routine is picked freely each
@@ -344,6 +346,9 @@ function ExerciseBlock({ entryIdx, onToggle, onField, onAddSet, onRemoveSetAt, o
   // row — setLooksOff() below judges "unusual" against it, not a fixed number, so a strong
   // lifter's real numbers on a big compound never get flagged.
   const bestW = mode === 'reps' ? bestWeightFor(S, entry.id) : 0
+  // The plate calculator works on the set about to be lifted: the first one not checked off.
+  const bar = mode === 'reps' ? barOf(entry.id) : null
+  const plateSet = entry.sets.findIndex(s => !s.done)
   // Just a narrow typed value — no +/- either side of it. A set is a couple of digits,
   // tapped and typed directly; six characters covers a decimal weight like "137.5" with
   // room to spare (three used to be the cap, which silently blocked any decimal at all).
@@ -366,10 +371,13 @@ function ExerciseBlock({ entryIdx, onToggle, onField, onAddSet, onRemoveSetAt, o
     </div>
     <input className="input" style={{ marginBottom: 8 }} placeholder={t('Add a note…')}
       value={entry.notes || ''} onChange={e => onNotes(e.target.value)} />
-    <button className="row" style={{ gap: 6, marginBottom: 8, color: 'var(--label-2)', background: 'none' }}
-      onClick={() => restPickerSheet(S, update)}>
-      <Icon name="clock" /><span className="small">{t('Rest')}: {S.restSec ? S.restSec + 's' : t('Off')}</span>
-    </button>
+    <div className="row" style={{ gap: 18, marginBottom: 8 }}>
+      <button className="row" style={{ gap: 6, color: 'var(--label-2)', background: 'none' }}
+        onClick={() => restPickerSheet(S, update)}>
+        <Icon name="clock" /><span className="small">{t('Rest')}: {S.restSec ? S.restSec + 's' : t('Off')}</span>
+      </button>
+      {bar && plateSet >= 0 && <PlatesButton bar={bar} weight={entry.sets[plateSet].w} onUse={w => onField(plateSet, 'w', w)} />}
+    </div>
     {plan && plan.why && plan.kind !== 'off' && <div className={'progline' + (plan.kind === 'deload' ? ' warn' : '')}>
       <Icon name={plan.kind === 'up' ? 'arrowUp' : plan.kind === 'deload' ? 'arrowDown' : 'lightbulb'} />
       <span>{t(...plan.why)}</span>
