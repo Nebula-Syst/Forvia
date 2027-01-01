@@ -28,31 +28,29 @@ const STREAK_XP_MAX_MULTIPLIER = 3
 // entry is a *list* (one line today, but PerkText already renders a checklist if a
 // tier/level ever stacks more than one again) so this stays a one-line change per
 // perk to re-add. Purely descriptive here — the gate check lives server-side on each
-// actual route. Most decorative-flair perks (animated badge, border-beam, crown,
-// avatar/legend frame, animated name, veteran badge, comment highlight) were pulled
-// for the alpha — see 'Coming soon.' below. Prestige 8's exclusive theme stayed real.
+// actual route, and the flair other people see comes from the server too.
 const RANK_PERKS = [
   { tier: 'Iron', perks: () => [t('The start of your climb.')] },
   { tier: 'Bronze', perks: () => [t('Pin your favorite PR to your profile.')] },
-  { tier: 'Silver', perks: () => [t('Coming soon.')] },
-  { tier: 'Gold', perks: () => [t('Coming soon.')] },
-  { tier: 'Platinum', perks: () => [t('Coming soon.')] },
+  { tier: 'Silver', perks: () => [t('A ring in the color of your rank around your avatar.')] },
+  { tier: 'Gold', perks: () => [t('Your rank next to your name in comments.')] },
+  { tier: 'Platinum', perks: () => [t('Your rank badges get a soft animated glow.')] },
   { tier: 'Diamond', perks: () => [t('Upload up to 6 photos per workout.')] },
   { tier: 'Master', perks: () => [t('Pin a featured post to your profile.')] },
-  { tier: 'Champion', perks: () => [t('Coming soon.')] },
+  { tier: 'Champion', perks: () => [t('A beam of light around your profile card.')] },
   { tier: 'Elite', perks: () => [t('Pin a second featured post to your profile.')] },
-  { tier: 'Legend', perks: () => [t('Coming soon.')] },
+  { tier: 'Legend', perks: () => [t('A golden frame around your avatar.')] },
 ]
 const PRESTIGE_PERKS = {
-  1: () => [t('Coming soon.')],
-  2: () => [t('Coming soon.')],
+  1: () => [t('An animated frame around your avatar.')],
+  2: () => [t('A crown next to your name.')],
   3: () => [t('Pin 2 featured posts instead of 1.')],
-  4: () => [t('Coming soon.')],
+  4: () => [t('Your comments stand out with a tinted background.')],
   5: () => [t('25% off the subscription, once it exists.')],
   6: () => [t('Upload up to 8 photos per workout.')],
-  7: () => [t('Coming soon.')],
+  7: () => [t('Your name in an animated color gradient.')],
   8: () => [t('An exclusive app-wide color theme.')],
-  9: () => [t('Coming soon.')],
+  9: () => [t('A “Veteran” badge next to your name.')],
   10: () => [t('50% off the subscription, once it exists.')],
 }
 // The two prestige levels with a real money payoff — seeing the exact reward ahead of earning
