@@ -144,8 +144,9 @@ export const internalHeaders = { 'X-Internal-Secret': INTERNAL_SECRET };
 
 // Every route key in server.js, read straight from its route tables — a route added later is
 // swept automatically.
-export function routeKeys(file = path.join(ROOT, 'server.js')) {
-  const src = fs.readFileSync(file, 'utf8');
+// Every route of the service: server.js and the modules next to it.
+export function routeKeys() {
+  const src = fs.readdirSync(ROOT).filter(f => f.endsWith('.js')).map(f => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
   return [...new Set([...src.matchAll(/^\s*'(GET|POST|PUT|PATCH|DELETE) (\/[^']*)':/gm)].map(m => `${m[1]} ${m[2]}`))];
 }
 

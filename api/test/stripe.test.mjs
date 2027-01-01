@@ -4,7 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import Stripe from 'stripe';
 import { WebSocket } from 'ws';
-import { createDatabase, startServer, client, waitFor } from './helpers.mjs';
+import { createDatabase, startServer, client, as, signIn, waitFor } from './helpers.mjs';
 import { startFakeCore } from './fake-core.mjs';
 
 const WEBHOOK_SECRET = 'whsec_test_' + 'x'.repeat(24);
@@ -62,4 +62,16 @@ test('a completed checkout credits the account once, records it and tells the ap
 test('other event types are acknowledged and ignored', async () => {
   const payload = JSON.stringify({ id: 'evt_other', object: 'event', type: 'customer.created', data: { object: {} } });
   assert.equal((await deliver(payload)).status, 200);
+});
+
+test('an admin can hand out credits paid outside Stripe; nobody else can', async () => {
+  const admin = core.addUser({ employeeTypes: ['admin'] }), acct = core.addUser({ aiScanCredits: 1 });
+  await signIn(server.url, admin, acct);
+  const give = (who, amountCents) => as(server.url, who).post('/api/admin/user/ai-credits', { id: acct.user.id, amountCents });
+  const r = await give(admin, 200);   // 0.20 € each by default
+  assert.equal(r.status, 200, r.text);
+  assert.deepEqual(r.body, { credits: 10, totalCredits: 11 });
+  assert.equal((await give(admin, 19)).status, 400);
+  assert.equal((await give(acct, 200)).status, 403);
+  await waitFor(async () => (await db.query(`SELECT 1 FROM kv_ai_credit_purchases WHERE data->>'packId' = 'manual'`)).rowCount === 1, { what: 'manual purchase row' });
 });

@@ -10,7 +10,7 @@ const TEMPLATE = path.join(ROOT, 'web/nginx.conf.template');
 // Paths both services answer, and which one the web is meant to reach.
 const SHARED = { '/api/health': 'forvia-core' };
 
-const routesOf = file => new Set([...fs.readFileSync(file, 'utf8').matchAll(/^\s*'(?:GET|POST|PUT|PATCH|DELETE) (\/api\/[^']*)':/gm)].map(m => m[1]));
+const routesOf = (...files) => new Set([...files.map(f => fs.readFileSync(f, 'utf8')).join('\n').matchAll(/^\s*'(?:GET|POST|PUT|PATCH|DELETE) (\/api\/[^']*)':/gm)].map(m => m[1]));
 
 // The locations, with nginx's own precedence: exact, then the first regex, then the longest prefix.
 const conf = fs.readFileSync(TEMPLATE, 'utf8').replace(/^\s*#.*$/gm, '');
@@ -28,7 +28,7 @@ function serviceFor(route) {
 
 const coreFile = process.argv[2];
 if (!coreFile) { console.error('usage: node web/check-routes.mjs <forvia-core/server.js>'); process.exit(2); }
-const core = routesOf(coreFile), api = routesOf(path.join(ROOT, 'api/server.js'));
+const core = routesOf(coreFile), api = routesOf(...fs.readdirSync(path.join(ROOT, 'api')).filter(f => f.endsWith('.js')).map(f => path.join(ROOT, 'api', f)));
 // A changed file layout must not turn this into a check of nothing.
 if (core.size < 20 || api.size < 20 || locations.length < 10) {
   console.error(`Could not read the routes (forvia-core ${core.size}, api ${api.size}, nginx ${locations.length} locations)`); process.exit(2);
