@@ -31,6 +31,13 @@ describe('SettingsSubscription', () => {
     await act(async () => buttons('Subscribe')[1].click())
     expect(api.subscriptionCheckout).toHaveBeenCalledWith('annual')
   })
+  it('can be used again after going back from the payment page', async () => {
+    await show()
+    await act(async () => buttons('Subscribe')[0].click())
+    expect(buttons('Subscribe')[0].disabled).toBe(true)
+    await act(async () => window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })))
+    expect(buttons('Subscribe').map(b => b.disabled)).toEqual([false, false])
+  })
   it('shows the discounted price the server worked out', async () => {
     expect(await show({ discount: 50, plans: plans(50) })).toMatch(/€10€5\/mo.*50% off/)
   })

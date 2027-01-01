@@ -61,6 +61,14 @@ export default function SettingsSubscription() {
   const refresh = () => subscriptionStatus().then(setData).catch(() => setData(null))
   useEffect(() => { refresh() }, [])
 
+  // Going back from Stripe can bring this page out of the browser's back/forward cache exactly as it
+  // was left, with the button still loading.
+  useEffect(() => {
+    const onShow = e => { if (e.persisted) { setBusy(null); refresh() } }
+    window.addEventListener('pageshow', onShow)
+    return () => window.removeEventListener('pageshow', onShow)
+  }, [])
+
   useEffect(() => {
     const outcome = params.get('checkout')
     if (!outcome) return undefined

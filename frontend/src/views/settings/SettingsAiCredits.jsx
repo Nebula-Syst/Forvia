@@ -24,6 +24,13 @@ export default function SettingsAiCredits() {
   const refresh = () => aiScanStatus().then(setStatus).catch(() => setStatus(null))
   useEffect(() => { refresh(); aiCreditPacks().then(setPacks).catch(() => setPacks(null)) }, [])
 
+  // Back from Stripe through the browser's back/forward cache: the button is still loading.
+  useEffect(() => {
+    const onShow = e => { if (e.persisted) { setBuying(null); refresh() } }
+    window.addEventListener('pageshow', onShow)
+    return () => window.removeEventListener('pageshow', onShow)
+  }, [])
+
   useEffect(() => {
     const outcome = params.get('checkout')
     if (!outcome) return
